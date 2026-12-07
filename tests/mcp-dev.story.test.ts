@@ -136,6 +136,28 @@ describe("mountly-mcp/dev", () => {
     }
   });
 
+  it("calls a connected tool with no arguments when there are no fixtures", async ({ task }) => {
+    story.init(task, { tags: ["mcp", "dev", "dx"] });
+    const dir = mkdtempSync(join(tmpdir(), "mountly-mcp-dev-"));
+    const htmlPath = await buildView(dir);
+
+    story.given("a dev host wired to a server, with no fixtures file");
+    const host = await startDevHost({
+      htmlPath,
+      hostPort: 5336,
+      callTool: async () => ({ structuredContent: { total: 99 } }),
+    });
+
+    try {
+      story.then("the host offers one sample: the tool with no arguments");
+      const page = await fetch(host.hostUrl).then((r) => r.text());
+      expect(page).toContain('data-fixture="no arguments"');
+    } finally {
+      await host.close();
+      rmSync(dir, { recursive: true });
+    }
+  });
+
   it("ships the host runtime where the resolver looks for it", async ({ task }) => {
     story.init(task, { tags: ["mcp", "dev", "packaging"] });
 

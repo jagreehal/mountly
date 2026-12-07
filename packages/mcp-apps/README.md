@@ -102,7 +102,8 @@ npx mountly-mcp dev --app weather_dashboard --server ./server.mjs
 ```
 
 Real AppBridge host plus sandbox CSP. Tool arguments come from
-`mcp.fixtures.json`.
+`mcp.fixtures.json`. With `--server` and no fixtures, dev calls the tool with
+no arguments.
 
 ## Production server
 

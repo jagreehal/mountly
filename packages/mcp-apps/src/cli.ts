@@ -365,7 +365,7 @@ async function dev(args: Args): Promise<void> {
           `  host     ${host.hostUrl}\n` +
           `  sandbox  ${host.sandboxUrl}\n` +
           `  view     ${htmlPath}\n` +
-          `  fixtures ${Object.keys(fixtures).length || "none — pass --fixtures"}\n` +
+          `  fixtures ${Object.keys(fixtures).length || (server ? "none, calling the tool with no arguments" : "none, pass --fixtures")}\n` +
           `  server   ${server ? `${args.server} → ${toolName ?? "no tool bound to " + options.uri}` : "none — fixtures deliver directly"}\n\n` +
           `  watching for changes; ctrl+c to stop\n\n`,
       );
