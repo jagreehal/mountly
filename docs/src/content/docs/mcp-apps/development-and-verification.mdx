@@ -46,8 +46,9 @@ npx mountly-mcp dev --server ./dist/create-server.js
 The module must default-export an unconnected `McpServer`, a compatible
 Mountly server, or a function that returns one. With a server connected,
 fixture values become arguments to the model-visible tool linked to the View;
-the View receives the handler's actual result. Tool calls initiated by the View
-are routed to that server as well.
+the View receives the handler's actual result. With no fixtures, dev calls the
+tool once with no arguments. Tool calls initiated by the View are routed to that
+server as well.
 
 Exporting a factory is the safest development shape because each session gets
 a fresh, unconnected server.

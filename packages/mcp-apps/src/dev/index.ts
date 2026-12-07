@@ -28,7 +28,8 @@ export interface DevHostOptions {
    *
    * Without `callTool` the value is delivered straight through as
    * `structuredContent`. With `callTool` it is the tool's *arguments*, and
-   * what the view receives is whatever the real tool returns.
+   * what the view receives is whatever the real tool returns. With `callTool`
+   * and no samples, one sample calls the tool with no arguments.
    */
   fixtures?: Record<string, unknown>;
   /**
@@ -141,7 +142,14 @@ function listenOnFreePort(server: Server, port: number): Promise<number> {
 }
 
 export async function startDevHost(options: DevHostOptions): Promise<DevHost> {
-  const { htmlPath, fixtures = {}, toolInput = {}, callTool } = options;
+  const { htmlPath, toolInput = {}, callTool } = options;
+  // With a server and no samples, the host calls the tool once with no arguments, so the View renders.
+  const fixtures =
+    options.fixtures && Object.keys(options.fixtures).length > 0
+      ? options.fixtures
+      : callTool
+        ? { "no arguments": {} }
+        : {};
 
   const metaPath = `${htmlPath}.meta.json`;
   const initialMeta = JSON.parse(await readFile(metaPath, "utf8")) as McpResourceDeclaration;
