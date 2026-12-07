@@ -1,6 +1,6 @@
 {
   "name": "mountly-mcp",
-  "version": "5.0.0",
+  "version": "5.0.1",
   "description": "Build MCP Apps (SEP-1865) views from React, Vue or Svelte components — new or existing. One build emits the ui:// resource, its sidecar, and the MCP server wiring.",
   "keywords": [
     "chatgpt",
