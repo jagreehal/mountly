@@ -1,5 +1,11 @@
 # mountly-mcp
 
+## 5.0.1
+
+### Patch Changes
+
+- d32073c: `mountly-mcp dev --server` renders the View with no fixtures file. The host calls the linked tool once with no arguments, so a tool that takes none needs no `mcp.fixtures.json`.
+
 ## 5.0.0
 
 ### Major Changes
