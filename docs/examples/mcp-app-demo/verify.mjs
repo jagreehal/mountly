@@ -40,8 +40,7 @@ export async function runVerification() {
     const html = content?.text;
     assert.ok(html?.includes("mountly-mcp-root"), "expected mount node in HTML");
 
-    // Spec-compliance markers — the bundled bridge uses ext-apps's App,
-    // which speaks the full 2026-01-26 wire protocol.
+    // Spec-compliance markers from the bundled bridge (MCP Apps 2026-01-26).
     assert.ok(
       html?.includes("ui/initialize"),
       "expected ui/initialize handshake in bridge runtime",

@@ -57,7 +57,7 @@ npm install mountly-mcp react react-dom
 npm install mountly-mcp mountly-vue vue   # or mountly-svelte + svelte
 ```
 
-Add `@modelcontextprotocol/sdk` when you import `McpServer`.
+Add `@modelcontextprotocol/sdk` (v1) or `@modelcontextprotocol/server` (v2, protocol `2026-07-28`) when you import `McpServer`.
 
 Peers: Node 20+ (22 preferred), React 18 or 19. Scaffolds pin Vite 8.
 `npx mountly-mcp doctor` checks a project.

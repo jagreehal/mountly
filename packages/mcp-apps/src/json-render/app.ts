@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { App } from "@modelcontextprotocol/ext-apps";
+import { McpViewClient } from "../bridge/view-client.js";
 import type { Spec } from "@json-render/core";
 import { escapeInlineScript } from "../html.js";
 
@@ -14,7 +14,7 @@ export interface UseJsonRenderAppReturn {
   connected: boolean;
   connecting: boolean;
   error: Error | null;
-  app: App | null;
+  app: McpViewClient | null;
   callServerTool: (name: string, args?: Record<string, unknown>) => Promise<void>;
 }
 
@@ -59,10 +59,10 @@ export function useJsonRenderApp(options: UseJsonRenderAppOptions): UseJsonRende
   const [connected, setConnected] = useState(false);
   const [connecting, setConnecting] = useState(true);
   const [error, setError] = useState<Error | null>(null);
-  const [app, setApp] = useState<App | null>(null);
+  const [app, setApp] = useState<McpViewClient | null>(null);
 
   useEffect(() => {
-    const current = new App({ name: options.name, version: options.version }, {});
+    const current = new McpViewClient({ name: options.name, version: options.version }, {});
     setApp(current);
     setConnecting(true);
     setConnected(false);

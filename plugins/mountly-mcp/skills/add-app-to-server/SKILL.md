@@ -12,6 +12,10 @@ description: >
 Keep the user's transport, auth, prompts, and ordinary tools. Mountly only
 installs Views + UI-linked tools via `registerMcpApps` before `connect`.
 
+`registerMcpApps` accepts the v1 (`@modelcontextprotocol/sdk`) and v2
+(`@modelcontextprotocol/server`) `McpServer`. On v2 with `createMcpHandler`,
+call it inside the per-request factory.
+
 ## Do not
 
 - Clone the Mountly or ext-apps monorepos

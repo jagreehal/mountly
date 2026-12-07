@@ -1,14 +1,11 @@
 /**
- * Spec constants — re-exported from the canonical SDK so they cannot drift.
- * See `@modelcontextprotocol/ext-apps` for the source of truth.
+ * Spec constants, written out so Views import no ext-apps code.
+ * `tests/mcp-schema-constants.story.test.ts` checks them against ext-apps.
  */
-export {
-  LATEST_PROTOCOL_VERSION as MCP_APPS_PROTOCOL_VERSION,
-  RESOURCE_MIME_TYPE as MCP_APPS_MIME,
-  RESOURCE_URI_META_KEY,
-} from "@modelcontextprotocol/ext-apps";
-
-export { EXTENSION_ID } from "@modelcontextprotocol/ext-apps/server";
+export const MCP_APPS_PROTOCOL_VERSION = "2026-01-26" as const;
+export const MCP_APPS_MIME = "text/html;profile=mcp-app" as const;
+export const RESOURCE_URI_META_KEY = "ui/resourceUri" as const;
+export const EXTENSION_ID = "io.modelcontextprotocol/ui" as const;
 
 export const MCP_APPS_URI_SCHEME = "ui://" as const;
 

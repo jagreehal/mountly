@@ -40,7 +40,7 @@ await registerMcpApps(server, {
 });
 ```
 
-5. Remove View-side `new App()`, `PostMessageTransport`, and manual `ontoolresult` wiring.
+5. Remove View-side `new App()`, `PostMessageTransport`, and manual `ontoolresult` wiring. Calls such as `app.callServerTool(...)` move to `useMcpApp()` (or `props.mcp`), which keeps the same method names.
 6. Keep host/bridge protocol code on ext-apps if the user is building a **host**.
 7. `npx mountly-mcp verify --render --strict`.
 

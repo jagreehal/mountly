@@ -2,7 +2,7 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import { story } from "executable-stories-vitest";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { App } from "../packages/mcp-apps/src/bridge/index";
+import { McpViewClient } from "../packages/mcp-apps/src/bridge/index";
 import { buildAppHtml, useJsonRenderApp } from "../packages/mcp-apps/src/json-render/app";
 
 describe("buildAppHtml", () => {
@@ -22,9 +22,13 @@ describe("buildAppHtml", () => {
 describe("useJsonRenderApp", () => {
   it("connects, accepts tool results, and exposes callServerTool", async ({ task }) => {
     story.init(task);
-    const connectSpy = vi.spyOn(App.prototype, "connect").mockResolvedValue(undefined as never);
-    const closeSpy = vi.spyOn(App.prototype, "close").mockResolvedValue(undefined as never);
-    const callSpy = vi.spyOn(App.prototype, "callServerTool").mockResolvedValue({
+    const connectSpy = vi
+      .spyOn(McpViewClient.prototype, "connect")
+      .mockResolvedValue(undefined as never);
+    const closeSpy = vi
+      .spyOn(McpViewClient.prototype, "close")
+      .mockResolvedValue(undefined as never);
+    const callSpy = vi.spyOn(McpViewClient.prototype, "callServerTool").mockResolvedValue({
       structuredContent: {
         spec: {
           root: "root",
@@ -54,11 +58,11 @@ describe("useJsonRenderApp", () => {
 
   it("reads specs from an @json-render/mcp server's text wire format", async ({ task }) => {
     story.init(task);
-    vi.spyOn(App.prototype, "connect").mockResolvedValue(undefined as never);
-    vi.spyOn(App.prototype, "close").mockResolvedValue(undefined as never);
+    vi.spyOn(McpViewClient.prototype, "connect").mockResolvedValue(undefined as never);
+    vi.spyOn(McpViewClient.prototype, "close").mockResolvedValue(undefined as never);
     // `@json-render/mcp` returns the spec as JSON in `content[0].text` with no
     // `structuredContent` at all. Mountly's hook must still render it.
-    vi.spyOn(App.prototype, "callServerTool").mockResolvedValue({
+    vi.spyOn(McpViewClient.prototype, "callServerTool").mockResolvedValue({
       content: [
         {
           type: "text",

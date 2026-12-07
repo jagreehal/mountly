@@ -6,7 +6,7 @@ import type {
   ReleaseDecision,
   ReleaseReport,
 } from "../../docs/examples/mcp-release-readiness/src/types";
-import { App, runBridge } from "../../packages/mcp-apps/dist/bridge/index.js";
+import { McpViewClient, runBridge } from "../../packages/mcp-apps/dist/bridge/index.js";
 import { createMcpView } from "../../packages/mcp-apps/dist/vue/index.js";
 
 const report: ReleaseReport = {
@@ -66,7 +66,7 @@ test("the reusable release component renders without an MCP context", async () =
 test("the MCP adapter renders tool data and calls the app-only decision tool", async () => {
   const container = document.createElement("div");
   document.body.appendChild(container);
-  const app = new App({ name: "release-component-test", version: "0" });
+  const app = new McpViewClient({ name: "release-component-test", version: "0" });
   const callServerTool = vi.spyOn(app, "callServerTool").mockResolvedValue({ content: [] });
   const bridge = runBridge({
     app,
@@ -75,15 +75,8 @@ test("the MCP adapter renders tool data and calls the app-only decision tool", a
   });
   await bridge.ready;
 
-  const handlers = (
-    app as unknown as {
-      _notificationHandlers: Map<
-        string,
-        (notification: { method: string; params: unknown }) => void
-      >;
-    }
-  )._notificationHandlers;
-  handlers.get("ui/notifications/tool-result")?.({
+  app.handleMessage({
+    jsonrpc: "2.0",
     method: "ui/notifications/tool-result",
     params: { structuredContent: report },
   });

@@ -12,9 +12,9 @@ mountly React View, the `payment-breakdown` component from
 Built on:
 
 - [`@modelcontextprotocol/ext-apps`](https://www.npmjs.com/package/@modelcontextprotocol/ext-apps):
-  the official MCP Apps SDK (View-side `App`, transport, schemas, React hooks).
-- `mountly-mcp`: thin wrapper that bundles a mountly View into a
-  `text/html;profile=mcp-app` resource and surfaces ext-apps's App via mountly's
+  the official MCP Apps SDK (spec types, server helpers, host bridge).
+- `mountly-mcp`: bundles a mountly View into a `text/html;profile=mcp-app`
+  resource with `McpViewClient`, a small View-side client, and drives the
   `McpView` lifecycle.
 - `mountly-mcp/react`: wraps `createMcpView` + spec-aware hooks
   (`useToolInput`, `useToolResult`, `useHostStyleVariables`, …).

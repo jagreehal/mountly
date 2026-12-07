@@ -1,6 +1,6 @@
 import { createContext } from "react";
+import type { McpViewClient } from "../bridge/view-client.js";
 import type {
-  App,
   McpUiHostContext,
   McpUiToolInputNotification,
   McpUiToolInputPartialNotification,
@@ -13,7 +13,7 @@ import type {
  * race) and the React tree re-renders when the bridge calls `update()`.
  */
 export interface McpContextValue {
-  app: App;
+  app: McpViewClient;
   toolInput?: McpUiToolInputNotification["params"];
   toolInputPartial?: McpUiToolInputPartialNotification["params"];
   toolResult?: McpUiToolResultNotification["params"];

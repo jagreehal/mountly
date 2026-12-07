@@ -5,7 +5,7 @@ import { createElement, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { McpContext } from "../packages/mcp-apps/src/react/context";
 import type { McpContextValue } from "../packages/mcp-apps/src/react/context";
-import { App } from "../packages/mcp-apps/src/bridge/index";
+import { McpViewClient } from "../packages/mcp-apps/src/bridge/index";
 
 function wrapper(value: McpContextValue) {
   return function Wrapper({ children }: { children: ReactNode }) {
@@ -15,7 +15,7 @@ function wrapper(value: McpContextValue) {
 
 function fakeContext(overrides: Partial<McpContextValue> = {}): McpContextValue {
   return {
-    app: new App({ name: "test", version: "0" }),
+    app: new McpViewClient({ name: "test", version: "0" }),
     ...overrides,
   };
 }

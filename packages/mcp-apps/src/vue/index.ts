@@ -24,14 +24,15 @@ import {
 } from "vue";
 import { createWidget } from "mountly-vue";
 import type { AdapterOptions } from "mountly/adapter";
-import type { App, McpUiDisplayMode, McpUiHostContext } from "@modelcontextprotocol/ext-apps";
+import type { McpUiDisplayMode, McpUiHostContext } from "@modelcontextprotocol/ext-apps";
+import type { McpViewClient } from "../bridge/view-client.js";
 import type { McpView, McpViewProps } from "../types.js";
 import { publishMcpView } from "../publish.js";
 import { downloadFile, type DownloadableFile } from "../download.js";
 
 /** What {@link createMcpView} provides to descendants. */
 export interface McpVueContext {
-  app: App;
+  app: McpViewClient;
   toolInput?: McpViewProps["toolInput"];
   toolInputPartial?: McpViewProps["toolInputPartial"];
   toolResult?: McpViewProps["toolResult"];
@@ -57,7 +58,7 @@ export function createMcpView<P extends object>(
     },
     setup(props, { attrs }) {
       const context = computed<McpVueContext>(() => ({
-        app: props.mcp as App,
+        app: props.mcp as McpViewClient,
         toolInput: props.toolInput as McpVueContext["toolInput"],
         toolInputPartial: props.toolInputPartial as McpVueContext["toolInputPartial"],
         toolResult: props.toolResult as McpVueContext["toolResult"],
@@ -80,8 +81,8 @@ function useEnsuredContext(): ComputedRef<McpVueContext> {
   return context;
 }
 
-/** The view-side ext-apps App: call server tools, send messages, open links. */
-export function useMcpApp(): App {
+/** The View's MCP Apps client: call server tools, send messages, open links. */
+export function useMcpApp(): McpViewClient {
   return useEnsuredContext().value.app;
 }
 

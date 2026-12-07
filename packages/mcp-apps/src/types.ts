@@ -9,7 +9,6 @@
  * `mount()` receives, and the sidecar declaration written next to the built HTML.
  */
 export type {
-  App,
   McpUiAppCapabilities,
   McpUiDisplayMode,
   McpUiHostCapabilities,
@@ -26,8 +25,8 @@ export type {
   McpUiToolVisibility,
 } from "@modelcontextprotocol/ext-apps";
 
+import type { McpViewClient } from "./bridge/view-client.js";
 import type {
-  App,
   McpUiDisplayMode,
   McpUiHostContext,
   McpUiResourceMeta,
@@ -41,13 +40,13 @@ import type { MCP_APPS_MIME, MCP_APPS_PROTOCOL_VERSION } from "./schema.js";
 /**
  * Props passed to an `McpView.mount(container, props)` call.
  *
- * The bridge surfaces the App handle plus the latest tool input/result and a
+ * The bridge surfaces the View's client plus the latest tool input/result and a
  * snapshot of host context. Views receive new props through `update()` as
  * notifications arrive — see `runBridge` in `bridge/index.ts`.
  */
 export interface McpViewProps {
-  /** The view-side ext-apps App; exposes the full spec-compliant API surface. */
-  mcp: App;
+  /** The View's MCP Apps client: call server tools, send messages, open links. */
+  mcp: McpViewClient;
   /** Tool arguments (after `ui/notifications/tool-input`). */
   toolInput?: McpUiToolInputNotification["params"];
   /**

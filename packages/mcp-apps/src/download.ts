@@ -1,4 +1,4 @@
-import type { App } from "@modelcontextprotocol/ext-apps";
+import type { McpViewClient } from "./bridge/view-client.js";
 
 export interface DownloadableFile {
   /** The name the user saves it as. */
@@ -26,7 +26,10 @@ async function base64(blob: Blob): Promise<string> {
  *
  * Resolves `false` when the host declined or the user cancelled.
  */
-export async function downloadFile(app: App | undefined, file: DownloadableFile): Promise<boolean> {
+export async function downloadFile(
+  app: McpViewClient | undefined,
+  file: DownloadableFile,
+): Promise<boolean> {
   const text = typeof file.data === "string";
   const mimeType =
     file.mimeType || (text ? "text/plain" : (file.data as Blob).type) || "application/octet-stream";
