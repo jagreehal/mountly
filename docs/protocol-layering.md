@@ -35,8 +35,8 @@ Practical guidance:
 
 This repo implements the **`MCP Apps`** path:
 
-- `mountly-mcp` — build pipeline (`buildMcpResource`) + bridge runtime (wraps `@modelcontextprotocol/ext-apps`'s `App`)
-- `mountly-mcp/react` — React View wrapper (`createMcpView`) + hooks (re-exports ext-apps's React hooks plus mountly's context-bound variants)
-- `mountly-mcp/server` — opinionated wrapper over `@modelcontextprotocol/sdk` using `@modelcontextprotocol/ext-apps/server`'s `registerAppTool` / `registerAppResource`
+- `mountly-mcp`: build pipeline (`buildMcpResource`) + bridge runtime (`McpViewClient`, about 9 KB, speaks the MCP Apps `postMessage` protocol)
+- `mountly-mcp/react`: React View wrapper (`createMcpView`) + context-bound hooks (`useToolResult`, `useHostStyles`, `useMcpApp`, …)
+- `mountly-mcp/server`: `registerMcpApps` for the v1 (`@modelcontextprotocol/sdk`) or v2 (`@modelcontextprotocol/server`) `McpServer`, using `@modelcontextprotocol/ext-apps/server`'s `registerAppTool` / `registerAppResource`
 
 For practical verification, see [`docs/how-to-test.md`](./how-to-test.md). For an end-to-end runnable reference, see [`docs/examples/mcp-app-demo/README.md`](../docs/examples/mcp-app-demo/README.md).

@@ -1,18 +1,17 @@
-import { useContext } from "react";
-import {
-  useAutoResize as useAutoResizeBase,
-  useDocumentTheme as useDocumentThemeBase,
-  useHostFonts as useHostFontsBase,
-  useHostStyleVariables as useHostStyleVariablesBase,
-  useHostStyles as useHostStylesBase,
-} from "@modelcontextprotocol/ext-apps/react";
+import { useContext, useEffect, useRef, useState } from "react";
 import type {
-  App,
   McpUiDisplayMode,
   McpUiHostContext,
   McpUiUpdateModelContextRequest,
 } from "@modelcontextprotocol/ext-apps";
+import type { McpViewClient } from "../bridge/view-client.js";
 import { downloadFile, type DownloadableFile } from "../download.js";
+import {
+  applyHostContextFonts,
+  applyHostTheme,
+  getDocumentTheme,
+  type McpUiTheme,
+} from "../host-styles.js";
 import { McpContext } from "./context.js";
 
 function useEnsuredContext() {
@@ -25,8 +24,8 @@ function useEnsuredContext() {
   return ctx;
 }
 
-/** The view-side ext-apps App. Use this to call server tools, send messages, open links, etc. */
-export function useMcpApp(): App {
+/** The View's MCP Apps client. Use it to call server tools, send messages, open links, etc. */
+export function useMcpApp(): McpViewClient {
   return useEnsuredContext().app;
 }
 
@@ -81,27 +80,50 @@ export function useRequestDisplayMode(): (
   };
 }
 
-/** Apply host CSS variables (and react to host-context changes). */
-export function useHostStyleVariables(): void {
+/** Apply once from the initial context, then on every host-context change. */
+function useHostContextEffect(
+  apply: (context: Partial<McpUiHostContext> | undefined) => boolean,
+): void {
   const { app, hostContext } = useEnsuredContext();
-  useHostStyleVariablesBase(app, hostContext ?? null);
+  const applied = useRef(false);
+  useEffect(() => {
+    if (!applied.current) applied.current = apply(hostContext);
+  }, [hostContext]);
+  useEffect(() => {
+    const onChange = (delta: Partial<McpUiHostContext>) => void apply(delta);
+    app.addEventListener("hostcontextchanged", onChange);
+    return () => app.removeEventListener("hostcontextchanged", onChange);
+  }, [app]);
+}
+
+/** Apply the host's theme and CSS variables, and follow changes. */
+export function useHostStyleVariables(): void {
+  useHostContextEffect(applyHostTheme);
 }
 
 /** Apply host-provided `@font-face`/`@import` rules. */
 export function useHostFonts(): void {
-  const { app, hostContext } = useEnsuredContext();
-  useHostFontsBase(app, hostContext ?? null);
+  useHostContextEffect(applyHostContextFonts);
 }
 
-/** One-shot helper: apply both host style variables and host fonts. */
+/** Apply both host style variables and host fonts. */
 export function useHostStyles(): void {
-  const { app, hostContext } = useEnsuredContext();
-  useHostStylesBase(app, hostContext ?? null);
+  useHostStyleVariables();
+  useHostFonts();
 }
 
-/** Track the document theme reactively. */
-export function useDocumentTheme() {
-  return useDocumentThemeBase();
+/** The document theme, kept current as `data-theme` or the `dark` class change. */
+export function useDocumentTheme(): McpUiTheme {
+  const [theme, setTheme] = useState(getDocumentTheme);
+  useEffect(() => {
+    const observer = new MutationObserver(() => setTheme(getDocumentTheme()));
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme", "class"],
+    });
+    return () => observer.disconnect();
+  }, []);
+  return theme;
 }
 
 /**
@@ -130,6 +152,6 @@ export function useDownload(): (file: DownloadableFile) => Promise<boolean> {
 }
 
 /** Manually control auto-resize (rarely needed — the bridge calls setupSizeChangedNotifications by default). */
-export function useAutoResize(...args: Parameters<typeof useAutoResizeBase>) {
-  return useAutoResizeBase(...args);
+export function useAutoResize(app: McpViewClient | null | undefined): void {
+  useEffect(() => app?.setupSizeChangedNotifications(), [app]);
 }

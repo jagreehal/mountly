@@ -3,7 +3,7 @@
  * Separate entry (`mountly-mcp/react/openai`) keeps the peer out of ordinary Views.
  */
 import { useContext, useRef } from "react";
-import type { App } from "@modelcontextprotocol/ext-apps";
+import type { McpViewClient } from "../bridge/view-client.js";
 import { OpenAIExtensions } from "@openai/mcp-extensions/app";
 import { McpContext } from "./context.js";
 
@@ -19,9 +19,10 @@ export function useOpenAIExtensions(): OpenAIExtensions {
     );
   }
   const app = ctx.app;
-  const ref = useRef<{ app: App; extensions: OpenAIExtensions } | null>(null);
+  const ref = useRef<{ app: McpViewClient; extensions: OpenAIExtensions } | null>(null);
   if (ref.current?.app !== app) {
-    ref.current = { app, extensions: new OpenAIExtensions(app) };
+    // OpenAIExtensions is typed against ext-apps' App, but only calls methods McpViewClient has.
+    ref.current = { app, extensions: new OpenAIExtensions(app as never) };
   }
   return ref.current.extensions;
 }

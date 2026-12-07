@@ -70,13 +70,13 @@ export default defineConfig([
       return { js: ".js" };
     },
   },
-  // Iframe entry — fully bundled IIFE so it can be inlined in <script> tags
+  // Iframe entry: a minified IIFE, inlined in a <script> tag of every built View.
   {
     entry: { "iframe-entry": "src/bridge/iframe-entry.ts" },
     outDir: "dist/bridge",
     format: ["iife"],
     clean: false,
-    minify: false,
+    minify: true,
     sourcemap: false,
     target: "es2020",
     bundle: true,

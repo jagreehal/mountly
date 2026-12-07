@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { App, runBridge } from "../../packages/mcp-apps/src/bridge/index";
+import { McpViewClient, runBridge } from "../../packages/mcp-apps/src/bridge/index";
 import { createMcpView as createVueView } from "../../packages/mcp-apps/src/vue/index";
 import { createMcpView as createSvelteView } from "../../packages/mcp-apps/src/svelte/index";
 import type { AdapterOptions } from "mountly/adapter";
@@ -25,11 +25,11 @@ import SvelteQuote from "./fixtures/Quote.svelte";
 
 async function mountView(
   view: Parameters<typeof runBridge>[0]["view"],
-): Promise<{ app: App; container: HTMLElement }> {
+): Promise<{ app: McpViewClient; container: HTMLElement }> {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const bridge = runBridge({
-    app: new App({ name: "component-test", version: "0" }),
+    app: new McpViewClient({ name: "component-test", version: "0" }),
     view,
     container,
   });
@@ -39,19 +39,8 @@ async function mountView(
   return { app: bridge.app, container };
 }
 
-function emitToolResult(app: App, params: unknown): void {
-  const handlers = (
-    app as unknown as {
-      _notificationHandlers: Map<
-        string,
-        (notification: { method: string; params: unknown }) => void
-      >;
-    }
-  )._notificationHandlers;
-  handlers.get("ui/notifications/tool-result")?.({
-    method: "ui/notifications/tool-result",
-    params,
-  });
+function emitToolResult(app: McpViewClient, params: unknown): void {
+  app.handleMessage({ jsonrpc: "2.0", method: "ui/notifications/tool-result", params });
 }
 
 /** Views mount into the light DOM unless a View opts into `shadow: true`. */

@@ -43,6 +43,37 @@ const apps = await registerMcpApps(server, {
 Call this before `server.connect()`. You keep auth, transport, prompts,
 ordinary tools, shutdown, telemetry, scaling, and deploy.
 
+## MCP SDK v2 (2026-07-28)
+
+`registerMcpApps` takes the v2 SDK's `McpServer` from `@modelcontextprotocol/server`
+as well as the v1 one. A 2026-07-28 server is stateless and builds a server per
+request, so register the Views inside the factory:
+
+```ts
+import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
+import { registerMcpApps } from "mountly-mcp/server";
+import views from "./dist/mountly-mcp.views.js";
+
+const handler = createMcpHandler(async () => {
+  const server = new McpServer(
+    { name: "weather", version: "1.0.0" },
+    { capabilities: { tools: {}, resources: {} } },
+  );
+  await registerMcpApps(server, {
+    views: views.map((artifact) => ({ artifact })),
+    tools: [{ name: "get_weather", resourceUri: "ui://weather/dashboard", handler: getWeather }],
+  });
+  return server;
+});
+
+export default { fetch: (request: Request) => handler.fetch(request) };
+```
+
+Each 2026-07-28 request carries the client's capabilities. Mountly reads them on
+every call, and answers an app-only tool (`visibility: "app"`) with an error when
+the caller doesn't render MCP Apps. Handlers always receive `(args, ctx)`; a tool
+without an `inputSchema` gets `{}` as `args`.
+
 ## ChatGPT extensions
 
 ```bash
@@ -50,10 +81,7 @@ pnpm add @openai/mcp-extensions
 ```
 
 ```ts
-import {
-  enableOpenAiExtensions,
-  openaiUiToolMeta,
-} from "mountly-mcp/openai/server";
+import { enableOpenAiExtensions, openaiUiToolMeta } from "mountly-mcp/openai/server";
 
 enableOpenAiExtensions(server);
 // tool config._meta: { ...openaiUiToolMeta({ entrypoints: [{ type: "global" }] }) }

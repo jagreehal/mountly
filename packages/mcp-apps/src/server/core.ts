@@ -57,6 +57,23 @@ export interface McpAppToolRegistration<Args = unknown> {
   handler: (args: Args, extra?: unknown) => Promise<McpAppToolResult>;
 }
 
+/**
+ * The parts of an MCP server that `registerMcpApps` uses. The v1 SDK's
+ * `McpServer` (`@modelcontextprotocol/sdk`) and the v2 SDK's
+ * (`@modelcontextprotocol/server`) both fit, so Mountly doesn't pin your SDK.
+ * Method syntax keeps the parameters bivariant, which lets both SDKs' overloads in.
+ */
+export interface McpAppsServer {
+  isConnected(): boolean;
+  registerTool(name: string, config: never, callback: never): InstalledTool["registered"];
+  registerResource(name: string, uri: string, metadata: never, callback: never): { remove(): void };
+  readonly server: {
+    registerCapabilities(capabilities: never): void;
+    oninitialized?: () => void;
+    getClientCapabilities(): object | undefined;
+  };
+}
+
 export interface RegisterMcpAppsOptions {
   views: ReadonlyArray<McpAppViewRegistration>;
   tools?: ReadonlyArray<McpAppToolRegistration>;
@@ -123,6 +140,22 @@ function normalizeToolSchema(schema: object | undefined): object | undefined {
   return jsonSchemaKeys.some((key) => key in candidate)
     ? z.fromJSONSchema(schema as never)
     : schema;
+}
+
+/** On 2026-07-28 a client declares its capabilities on every request, under this `_meta` key. */
+const CLIENT_CAPABILITIES_META_KEY = "io.modelcontextprotocol/clientCapabilities";
+
+/**
+ * Whether this call's client declared the UI extension, or `undefined` when the
+ * request carries no envelope (a 2025-era call, which the initialize hook below covers).
+ * The v2 SDK passes the envelope as `ctx.mcpReq.envelope`; v1 has none.
+ */
+function callerSupportsUi(extra: unknown): boolean | undefined {
+  const envelope = (extra as { mcpReq?: { envelope?: Record<string, unknown> } } | undefined)
+    ?.mcpReq?.envelope;
+  if (!envelope) return undefined;
+  const ui = getUiCapability(envelope[CLIENT_CAPABILITIES_META_KEY] as never);
+  return ui?.mimeTypes?.includes(RESOURCE_MIME_TYPE) ?? false;
 }
 
 function withTextFallback(result: McpAppToolResult): McpAppToolResult {
@@ -218,7 +251,7 @@ async function loadView(registration: McpAppViewRegistration): Promise<LoadedVie
  * transports, prompts, ordinary tools, and deployment.
  */
 export async function registerMcpApps(
-  server: McpServer,
+  server: McpAppsServer,
   options: RegisterMcpAppsOptions,
 ): Promise<RegisteredMcpApps> {
   if (server.isConnected()) {
@@ -248,7 +281,7 @@ export async function registerMcpApps(
     const openaiUi = artifact.declaration._meta["openai/ui"];
     if (openaiUi !== undefined) resourceMeta["openai/ui"] = openaiUi;
     return registerAppResource(
-      server,
+      server as never,
       artifact.name,
       artifact.uri,
       {
@@ -272,17 +305,33 @@ export async function registerMcpApps(
   const tools: InstalledTool[] = (options.tools ?? []).map((registration) => {
     const { meta, withoutUi, visibility } = mergedToolMetadata(registration);
     const config = registration.config ?? {};
+    const inputSchema = normalizeToolSchema(config.inputSchema);
     const registered = registerAppTool(
-      server,
+      server as never,
       registration.name,
       {
         ...config,
-        inputSchema: normalizeToolSchema(config.inputSchema) as never,
+        inputSchema: inputSchema as never,
         outputSchema: normalizeToolSchema(config.outputSchema) as never,
         _meta: meta,
       },
-      (async (args: unknown, extra: unknown) =>
-        withTextFallback(await registration.handler(args, extra))) as never,
+      (async (...callbackArgs: unknown[]) => {
+        // The SDK calls a tool without an inputSchema as (ctx), and one with a schema as (args, ctx).
+        const [args, context] = inputSchema === undefined ? [{}, callbackArgs[0]] : callbackArgs;
+        // A stateless 2026-07-28 server sees no initialize, so it checks each call's envelope.
+        if (!visibility.includes("model") && callerSupportsUi(context) === false) {
+          return {
+            isError: true,
+            content: [
+              {
+                type: "text",
+                text: `'${registration.name}' is only callable from its View, and this client doesn't render MCP Apps.`,
+              },
+            ],
+          };
+        }
+        return withTextFallback(await registration.handler(args, context));
+      }) as never,
     );
     return { registration, registered, metadataWithoutUi: withoutUi, visibility };
   });
@@ -290,7 +339,7 @@ export async function registerMcpApps(
   const previousInitialized = server.server.oninitialized;
   const handleInitialized = () => {
     previousInitialized?.();
-    const ui = getUiCapability(server.server.getClientCapabilities());
+    const ui = getUiCapability(server.server.getClientCapabilities() as never);
     if (ui?.mimeTypes?.includes(RESOURCE_MIME_TYPE)) return;
     for (const resource of resources) resource.remove();
     for (const tool of tools) {

@@ -15,6 +15,7 @@ export {
   type McpAppToolResult,
   type McpAppViewRegistration,
   type RegisterMcpAppsOptions,
+  type McpAppsServer,
   type RegisteredMcpApps,
   type RunningMcpAppServer,
 } from "./core.js";

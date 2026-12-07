@@ -10,7 +10,7 @@ import {
 } from "../packages/mcp-apps/src/react/hooks";
 import { useToolResult as useVueToolResult } from "../packages/mcp-apps/src/vue/index";
 import type { McpUiDisplayMode, McpUiHostContext } from "../packages/mcp-apps/src/types";
-import { App, runBridge } from "../packages/mcp-apps/src/bridge/index";
+import { McpViewClient, runBridge } from "../packages/mcp-apps/src/bridge/index";
 import type { RunBridgeOptions } from "../packages/mcp-apps/src/bridge/index";
 import type { McpViewProps } from "../packages/mcp-apps/src/types";
 
@@ -34,17 +34,9 @@ async function flush(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-/** Dispatch through the SDK's registered notification handler, as a transport would. */
-function emitNotification(app: App, method: string, params: unknown): void {
-  const handlers = (
-    app as unknown as {
-      _notificationHandlers: Map<
-        string,
-        (notification: { method: string; params: unknown }) => void
-      >;
-    }
-  )._notificationHandlers;
-  handlers.get(method)?.({ method, params });
+/** Deliver a host notification, as the postMessage listener would. */
+function emitNotification(app: McpViewClient, method: string, params: unknown): void {
+  app.handleMessage({ jsonrpc: "2.0", method, params });
 }
 
 describe("runBridge — ui/notifications/tool-input-partial", () => {
@@ -54,7 +46,11 @@ describe("runBridge — ui/notifications/tool-input-partial", () => {
     const container = document.createElement("div");
 
     story.given("a bridge running with default options");
-    const bridge = runBridge({ app: new App({ name: "t", version: "0" }), view, container });
+    const bridge = runBridge({
+      app: new McpViewClient({ name: "t", version: "0" }),
+      view,
+      container,
+    });
     await bridge.ready;
 
     story.when("the host streams partial tool arguments");
@@ -76,7 +72,7 @@ describe("runBridge — ui/notifications/tool-input-partial", () => {
 
     story.given("a bridge opted into streaming tool input");
     const bridge = runBridge({
-      app: new App({ name: "t", version: "0" }),
+      app: new McpViewClient({ name: "t", version: "0" }),
       view,
       container,
       streamToolInput: true,
@@ -112,7 +108,7 @@ describe("runBridge — lifecycle integration", () => {
     story.init(task);
     const { view, renders } = recordingView();
     const container = document.createElement("div");
-    const app = new App({ name: "t", version: "0" });
+    const app = new McpViewClient({ name: "t", version: "0" });
     vi.spyOn(app, "getHostContext").mockReturnValue({ theme: "dark" });
 
     const bridge = runBridge({ app, view, container, awaitToolResult: false });
@@ -126,7 +122,7 @@ describe("runBridge — lifecycle integration", () => {
   it("does not replace notification handlers installed by the View", async ({ task }) => {
     story.init(task);
     const { view } = recordingView();
-    const app = new App({ name: "t", version: "0" });
+    const app = new McpViewClient({ name: "t", version: "0" });
     const viewHandler = vi.fn<NonNullable<typeof app.ontoolresult>>();
     app.ontoolresult = viewHandler;
 
@@ -137,12 +133,12 @@ describe("runBridge — lifecycle integration", () => {
     bridge.stop();
   });
 
-  it("leaves automatic resize setup to App.connect", async ({ task }) => {
+  it("leaves automatic resize setup to connect()", async ({ task }) => {
     story.init(task);
     const { view } = recordingView();
-    const connect = vi.spyOn(App.prototype, "connect").mockResolvedValue(undefined);
+    const connect = vi.spyOn(McpViewClient.prototype, "connect").mockResolvedValue(undefined);
     const setup = vi
-      .spyOn(App.prototype, "setupSizeChangedNotifications")
+      .spyOn(McpViewClient.prototype, "setupSizeChangedNotifications")
       .mockReturnValue(() => undefined);
 
     try {
@@ -172,8 +168,11 @@ describe("runBridge — lifecycle integration", () => {
       unmount: () => undefined,
     };
 
-    const app = new App({ name: "t", version: "0" }, { availableDisplayModes: ["inline"] });
-    const connect = vi.spyOn(App.prototype, "connect").mockResolvedValue(undefined);
+    const app = new McpViewClient(
+      { name: "t", version: "0" },
+      { availableDisplayModes: ["inline"] },
+    );
+    const connect = vi.spyOn(McpViewClient.prototype, "connect").mockResolvedValue(undefined);
     try {
       const bridge = runBridge({ app, view, container, awaitToolResult: false });
       await bridge.ready;
@@ -197,7 +196,9 @@ describe("runBridge — lifecycle integration", () => {
     story.init(task);
     const { view } = recordingView();
     const container = document.createElement("div");
-    const connect = vi.spyOn(App.prototype, "connect").mockRejectedValue(new Error("no host"));
+    const connect = vi
+      .spyOn(McpViewClient.prototype, "connect")
+      .mockRejectedValue(new Error("no host"));
 
     try {
       const bridge = runBridge({ view, container });

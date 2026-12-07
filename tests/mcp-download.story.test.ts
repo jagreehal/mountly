@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { story } from "executable-stories-vitest";
 import { describe, expect, it, vi } from "vite-plus/test";
-import type { App } from "../packages/mcp-apps/src/bridge/index";
+import type { McpViewClient } from "../packages/mcp-apps/src/bridge/index";
 import { downloadFile } from "../packages/mcp-apps/src/download";
 
 function fakeApp(capable: boolean) {
@@ -9,7 +9,7 @@ function fakeApp(capable: boolean) {
   const app = {
     getHostCapabilities: () => (capable ? { downloadFile: {} } : {}),
     downloadFile,
-  } as unknown as App;
+  } as unknown as McpViewClient;
   return { app, downloadFile };
 }
 

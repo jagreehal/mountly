@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { type ComponentMap, createRenderer } from "@json-render/react";
 import type { Catalog, SchemaDefinition, Spec } from "@json-render/core";
 import { createMcpView, useMcpApp, useToolResult } from "../react/index.js";
-import type { App } from "@modelcontextprotocol/ext-apps";
+import type { McpViewClient } from "../bridge/view-client.js";
 import type { AdapterOptions } from "mountly/adapter";
 import type { McpView } from "../types.js";
 
@@ -16,7 +16,7 @@ type CatalogData = { components: Record<string, { props: unknown }> };
 export type ActionRouter = (
   name: string,
   params: Record<string, unknown> | undefined,
-  mcp: App,
+  mcp: McpViewClient,
 ) => void;
 
 /**

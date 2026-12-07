@@ -1,27 +1,26 @@
 /**
- * View-side bridge that turns an MCP Apps `App` into a mountly view module
- * lifecycle. The full spec handshake — `ui/initialize`,
+ * View-side bridge that runs a mountly view module from MCP Apps messages.
+ * `McpViewClient` speaks the spec handshake: `ui/initialize`,
  * `ui/notifications/initialized`, `ui/notifications/tool-input(-partial)`,
  * `ui/notifications/tool-result`, `ui/notifications/tool-cancelled`,
- * `ui/notifications/host-context-changed`, `ui/resource-teardown`,
- * `ui/notifications/size-changed` — is delegated to ext-apps's `App`.
+ * `ui/notifications/host-context-changed`, `ui/resource-teardown` and
+ * `ui/notifications/size-changed`.
  */
-import {
-  App,
-  PostMessageTransport,
-  type McpUiAppCapabilities,
-  type McpUiDisplayMode,
-  type McpUiToolInputNotification,
-  type McpUiToolInputPartialNotification,
-  type McpUiToolResultNotification,
+import type {
+  McpUiAppCapabilities,
+  McpUiDisplayMode,
+  McpUiToolInputNotification,
+  McpUiToolInputPartialNotification,
+  McpUiToolResultNotification,
 } from "@modelcontextprotocol/ext-apps";
+import { McpViewClient } from "./view-client.js";
 
 import { MCP_ERROR_CODES } from "../schema.js";
 import type { McpView, McpViewProps } from "../types.js";
 
 export interface RunBridgeOptions {
-  /** Pre-constructed App (used by jsdom tests); otherwise one is created here. */
-  app?: App;
+  /** Pre-constructed client (used by jsdom tests); otherwise one is created here. */
+  app?: McpViewClient;
   view: McpView;
   container: Element;
   /**
@@ -53,8 +52,8 @@ export interface RunBridgeOptions {
 export interface RunningBridge {
   /** Resolves once `ui/initialize` handshake completes and the first mount (or deferred mount) is wired. */
   ready: Promise<void>;
-  /** The underlying App; exposed for hosts that want to drive the view directly. */
-  app: App;
+  /** The underlying client; exposed for hosts that want to drive the view directly. */
+  app: McpViewClient;
   /** Synchronously triggers teardown. */
   stop(): void;
 }
@@ -91,7 +90,7 @@ export function runBridge(options: RunBridgeOptions): RunningBridge {
     availableDisplayModes: [...availableDisplayModes],
   };
 
-  const app = options.app ?? new App(appInfo, appCapabilities);
+  const app = options.app ?? new McpViewClient(appInfo, appCapabilities);
 
   let toolInput: McpUiToolInputNotification["params"] | undefined;
   let toolInputPartial: McpUiToolInputPartialNotification["params"] | undefined;
@@ -158,8 +157,8 @@ export function runBridge(options: RunBridgeOptions): RunningBridge {
     await view.unmount(container);
   }
 
-  // Event handlers MUST be registered before connect() — ext-apps will refuse
-  // to attach handlers retroactively after the initialize handshake completes.
+  // Register handlers before connect(): the host may send tool-input and
+  // tool-result straight after the initialize handshake.
   const handleToolInput = (params: McpUiToolInputNotification["params"]) => {
     toolInput = params;
     toolInputPartial = undefined;
@@ -195,12 +194,12 @@ export function runBridge(options: RunBridgeOptions): RunningBridge {
   app.addEventListener("hostcontextchanged", handleHostContextChanged);
 
   const previousTeardown = app.onteardown;
-  const bridgeTeardown: NonNullable<typeof app.onteardown> = async (params, extra) => {
+  const bridgeTeardown: NonNullable<typeof app.onteardown> = async (params) => {
     stopped = true;
     detachTeardown();
     detachAppHandlers();
     await unmountView();
-    return (await previousTeardown?.(params, extra)) ?? {};
+    return (await previousTeardown?.(params)) ?? {};
   };
   app.onteardown = bridgeTeardown;
 
@@ -216,8 +215,7 @@ export function runBridge(options: RunBridgeOptions): RunningBridge {
   const ready = (async () => {
     try {
       if (!options.app) {
-        // App.connect() defaults to PostMessageTransport(window.parent, window.parent)
-        // and owns automatic resize setup.
+        // connect() talks to window.parent and reports size changes itself.
         await app.connect();
       }
 
@@ -262,7 +260,12 @@ export function runBridge(options: RunBridgeOptions): RunningBridge {
   };
 }
 
-export { App, PostMessageTransport };
+export { McpViewClient };
+export {
+  McpViewRequestError,
+  type McpViewClientOptions,
+  type McpViewEventMap,
+} from "./view-client.js";
 export type {
   McpUiAppCapabilities,
   McpUiHostCapabilities,

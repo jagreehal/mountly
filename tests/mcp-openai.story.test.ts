@@ -10,7 +10,7 @@ import { OpenAIExtensions as OfficialServerExtensions } from "@openai/mcp-extens
 import { story } from "executable-stories-vitest";
 import { createElement, type ReactNode } from "react";
 import { describe, expect, it } from "vite-plus/test";
-import { App } from "../packages/mcp-apps/src/bridge/index";
+import { McpViewClient } from "../packages/mcp-apps/src/bridge/index";
 import { buildMcpResource } from "../packages/mcp-apps/src/build/index";
 import { emitMeta } from "../packages/mcp-apps/src/build/emit-meta";
 import { McpContext } from "../packages/mcp-apps/src/react/context";
@@ -20,10 +20,7 @@ import {
   registerMcpApps,
   RESOURCE_MIME_TYPE,
 } from "../packages/mcp-apps/src/server/index";
-import {
-  enableOpenAiExtensions,
-  openaiUiToolMeta,
-} from "../packages/mcp-apps/src/openai/server";
+import { enableOpenAiExtensions, openaiUiToolMeta } from "../packages/mcp-apps/src/openai/server";
 
 const packageRoot = join(process.cwd(), "packages/mcp-apps");
 const srcRoot = join(packageRoot, "src");
@@ -164,10 +161,9 @@ describe("useOpenAIExtensions", () => {
     story.init(task, { tags: ["mcp", "openai", "react"] });
 
     story.given("useOpenAIExtensions inside a createMcpView context");
-    const { useOpenAIExtensions } = await import(
-      "../packages/mcp-apps/src/react/openai-extensions"
-    );
-    const app = new App({ name: "test", version: "0" });
+    const { useOpenAIExtensions } =
+      await import("../packages/mcp-apps/src/react/openai-extensions");
+    const app = new McpViewClient({ name: "test", version: "0" });
     const value: McpContextValue = { app };
     const wrapper = ({ children }: { children: ReactNode }) =>
       createElement(McpContext.Provider, { value }, children);
@@ -185,9 +181,8 @@ describe("useOpenAIExtensions", () => {
 
   it("throws outside createMcpView", async ({ task }) => {
     story.init(task, { tags: ["mcp", "openai", "react"] });
-    const { useOpenAIExtensions } = await import(
-      "../packages/mcp-apps/src/react/openai-extensions"
-    );
+    const { useOpenAIExtensions } =
+      await import("../packages/mcp-apps/src/react/openai-extensions");
     expect(() => renderHook(() => useOpenAIExtensions())).toThrow(/createMcpView/);
   });
 });
