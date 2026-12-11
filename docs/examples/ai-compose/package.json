@@ -6,6 +6,7 @@
     "build": "for t in billing shipping support cases; do vp build --config teams/$t/vite.config.ts || exit 1; done",
     "lab": "node lab/run.mjs",
     "serve": "node host/serve.mjs",
+    "validate": "node pages/validate.mjs",
     "check:descriptions": "pnpm build && MODELS=${MODELS:-qwen3.5:4b} STRATEGIES=shortlist MIN_CORRECT=${MIN_CORRECT:-0.85} node lab/run.mjs",
     "mcp:preview": "node mcp/preview.mjs",
     "mcp:stdio": "node mcp/stdio.mjs"

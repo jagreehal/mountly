@@ -49,7 +49,7 @@ Widget source packages live alongside hosts: **`payment-breakdown`**, **`image-l
 
 20. **`mixed-embed/`** — The same build with React, Vue and Svelte components side by side and **no compiler plugin configured**; each framework loads only when one of its elements connects. See [mixed-embed/README.md](mixed-embed/README.md).
 
-21. **`ai-compose/`**: a model composes one page from four teams' custom elements, using the `custom-elements.json` each team's embed build publishes (JSDoc, prop schemas and slots). The page streams, edits in place, and runs inside an MCP host. Needs Ollama or a hosted model. See [ai-compose/README.md](ai-compose/README.md).
+21. **`ai-compose/`**: a model composes one page from four teams' custom elements, using the `custom-elements.json` each team's embed build publishes (JSDoc, prop schemas and slots). The page streams, edits in place, and runs inside an MCP host. Needs Ollama or a hosted model, except `host/page.html`, which renders a saved page without one. See [ai-compose/README.md](ai-compose/README.md).
 
 ## Run commands and ports
 

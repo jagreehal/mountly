@@ -393,6 +393,55 @@ describe("Props with a schema from the build", () => {
   });
 });
 
+describe("Required attributes", () => {
+  const cem = {
+    modules: [
+      {
+        declarations: [
+          {
+            customElement: true,
+            tagName: "billing-balance-card",
+            attributes: [
+              { name: "customer-id", type: { text: "string" }, required: true },
+              { name: "currency", type: { text: "string" } },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+  const c = () => createCatalog([...DEFAULT_LAYOUT, ...elementsFromCem(cem, "billing")]);
+  const page = (attrs?: Record<string, unknown>): Tree => ({
+    tag: "ui-stack",
+    children: [{ tag: "billing-balance-card", ...(attrs ? { attrs } : {}) }],
+  });
+
+  it("rejects a widget without one, with or without a model", ({ task }) => {
+    story.init(task);
+
+    expect(c().validate(page({ "customer-id": "cus_1" }))).toEqual([]);
+    const error = ['root/0: <billing-balance-card> needs "customer-id"'];
+    expect(c().validate(page())).toEqual(error);
+    expect(c().validate(page({ currency: "GBP" }))).toEqual(error);
+
+    story.then("the prompt says so and constrained decoding enforces it");
+    expect(c().prompt()).toContain("customer-id: string (required)");
+    expect(c().prompt()).not.toContain("currency: string (required)");
+    const defs = c().jsonSchema().$defs as Record<string, any>;
+    expect(defs["billing-balance-card"].properties.attrs.required).toEqual(["customer-id"]);
+    expect(defs["ui-note"].properties.attrs.required).toBeUndefined();
+  });
+
+  it("repairs by leaving the widget out, so what remains can render", ({ task }) => {
+    story.init(task);
+
+    const { tree, dropped } = c().repair(page({ currency: "GBP" }));
+    expect(tree).toEqual({ tag: "ui-stack", attrs: {}, children: [] });
+    expect(dropped).toEqual(["root/0: <billing-balance-card> without customer-id"]);
+    expect(c().validate(tree)).toEqual([]);
+  });
+});
+
 describe("Team components with slots", () => {
   const cem = {
     modules: [

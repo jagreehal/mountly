@@ -1,0 +1,36 @@
+{
+  "tag": "ui-stack",
+  "children": [
+    {
+      "tag": "ui-grid",
+      "children": [
+        {
+          "tag": "billing-balance-card",
+          "attrs": {
+            "customer-id": "$customerId"
+          }
+        },
+        {
+          "tag": "shipping-order-tracker",
+          "attrs": {
+            "order-id": "$latestOrderId"
+          }
+        }
+      ]
+    },
+    {
+      "tag": "support-ticket-list",
+      "attrs": {
+        "customer-id": "$customerId",
+        "open-only": true
+      }
+    },
+    {
+      "tag": "billing-invoice-list",
+      "attrs": {
+        "customer-id": "$customerId",
+        "limit": 5
+      }
+    }
+  ]
+}

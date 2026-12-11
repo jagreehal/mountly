@@ -1,0 +1,162 @@
+---
+title: Composing pages from many teams
+description: Build one page from widgets that several teams own and deploy. Write the page yourself or let a model write it; both are checked against what the teams publish.
+---
+
+Payments, shipping and support each own a widget. Your account page needs all
+three. With `mountly-compose` the page is a small JSON tree that names their
+tags. Each team keeps its own repository, framework and release schedule.
+
+A person can write that tree, or a model can. The catalog, the checks and the
+rendering are the same, so start without a model and add one if you need it.
+
+```bash
+npm i mountly-compose
+```
+
+## What each team publishes
+
+Each team builds its components with
+[`defineElementsConfig`](/mountly/concepts/script-embeds/). The build emits two
+files, and they are the whole contract:
+
+| File                   | What it holds                                                             |
+| ---------------------- | ------------------------------------------------------------------------- |
+| `embed.js`             | The code that defines the team's tags, loaded on first use                |
+| `custom-elements.json` | Each tag's description, attributes, types, required attributes and events |
+
+The second file comes from the component's own TypeScript and JSDoc, so nobody
+writes a catalog by hand. A prop without `?` is a required attribute.
+
+When the teams share a page, build with `peer: true` and map one copy of the
+framework in the page's import map. Otherwise every team ships its own.
+
+## List the teams
+
+A registry points at those two files per team. Paths resolve against the
+registry's own URL:
+
+```json
+{
+  "teams": [
+    {
+      "id": "billing",
+      "embed": "https://cdn.acme.com/billing/2.1.0/embed.js",
+      "elements": "https://cdn.acme.com/billing/2.1.0/custom-elements.json"
+    }
+  ]
+}
+```
+
+Put the version in the URL. Upgrading a team, or rolling it back, is then a
+change to this file.
+
+## Write the page
+
+```json
+{
+  "tag": "ui-stack",
+  "children": [
+    { "tag": "billing-balance-card", "attrs": { "customer-id": "$customerId" } },
+    { "tag": "support-ticket-list", "attrs": { "customer-id": "$customerId" } }
+  ]
+}
+```
+
+`ui-stack`, `ui-grid` and `ui-note` are layout the host page owns and styles.
+Pass your own with `loadCatalog(url, { layout })`.
+
+Attribute values are literal: `mountly-compose` has no binding syntax. The
+`$customerId` above is this host's own convention, replaced while parsing:
+
+```ts
+import { loadCatalog, render } from "mountly-compose";
+
+const catalog = await loadCatalog("https://cdn.acme.com/registry.json");
+const values = new Map([["$customerId", session.customerId]]);
+const page = JSON.parse(source, (_key, value) => values.get(value) ?? value);
+
+render(page, document.querySelector("main")!, catalog);
+```
+
+A misspelt `$name` is still a valid string, so make your version throw on names it
+does not know, as the example's `pages/fill.js` does.
+
+`render` checks the page first and throws if anything is wrong. It then creates
+the elements and loads each team's `embed.js` the first time one of its tags
+appears.
+
+## Connect widgets
+
+Widgets don't import each other. They fire DOM events, and the host decides what
+happens next by rendering the changed page:
+
+```ts
+main.addEventListener("pick-invoice", (event) => {
+  const detail = {
+    tag: "billing-invoice-detail",
+    attrs: { "invoice-id": event.detail.invoiceId },
+  };
+  render({ ...page, children: [...page.children, detail] }, main, catalog);
+});
+```
+
+Widgets that did not change stay mounted and keep their state. Matching is by
+position, so append where you can: inserting or reordering remounts what
+follows.
+
+## Check pages in CI
+
+`validate` returns every reason a page may not render. Run it over your saved
+pages when a page changes and when a team's version does:
+
+```ts
+const errors = catalog.validate(page);
+// root/0: <billing-balance-card> needs "customer-id"
+// root/1: unknown tag <support-tickets>
+```
+
+It catches renamed tags, missing required attributes, unknown attributes and
+out-of-range values. It does not run the widgets, so each team still tests its
+own behaviour.
+
+## Limit who sees what
+
+`catalog.narrow(tags)` returns a catalog with only those tags, and a page that
+uses any other fails validation. Use it to keep a page or a model to what a
+tenant has. It is not access control: the backend behind each widget must still
+check permissions.
+
+## Let a model write the page
+
+The same catalog produces the system prompt and a JSON Schema for constrained
+decoding:
+
+```ts
+const reply = await model({
+  system: catalog.prompt(),
+  user: catalog.turn({ request: "Where's my parcel?", context: "Orders: ord_77." }),
+  format: catalog.jsonSchema(),
+});
+```
+
+The model picks from tags the teams published. It writes no code and no markup.
+The [package README](https://github.com/jagreehal/mountly/tree/main/packages/mountly-compose)
+covers edit turns, actions, repair, streaming and large catalogs.
+
+To show composed pages inside Claude or ChatGPT, use
+[`mountly-mcp/compose`](https://github.com/jagreehal/mountly/tree/main/packages/mcp-apps#compose-from-teams-elements).
+
+## When not to
+
+- **One team owns the whole page.** Import the components.
+- **The widgets are buttons and inputs.** That is a design system. Compose at
+  the level of something a team owns, such as an invoice list.
+- **You don't trust a team's code.** Its widgets run in your page. Use a
+  [frame](/mountly/concepts/when-to-frame/).
+
+## See it run
+
+The [`ai-compose`](https://github.com/jagreehal/mountly/tree/main/docs/examples/ai-compose)
+example has four teams, a saved page that needs no model, the CI check, and a
+host where a model composes from the same widgets.

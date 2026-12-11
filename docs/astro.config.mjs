@@ -59,7 +59,10 @@ export default defineConfig({
         },
         {
           label: "Embeds",
-          items: [{ label: "Script-tag embeds", slug: "concepts/script-embeds" }],
+          items: [
+            { label: "Script-tag embeds", slug: "concepts/script-embeds" },
+            { label: "Composing pages", slug: "concepts/composing-pages" },
+          ],
         },
         {
           label: "Runtime",

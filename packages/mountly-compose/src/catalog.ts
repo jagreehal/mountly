@@ -14,6 +14,8 @@ export interface CatalogAttribute {
   values?: string[];
   /** JSON Schema for the value, when the build derived one from the prop's type and JSDoc. */
   schema?: Record<string, unknown>;
+  /** Whether the element needs it: the prop's type has no `?`. */
+  required?: boolean;
 }
 
 export interface CatalogEvent {
@@ -127,9 +129,10 @@ export interface Catalog {
   validate(tree: unknown, options?: { require?: Iterable<string> }): string[];
   /**
    * The tree with everything invalid removed: unknown elements (and what they
-   * contain), unknown or invalid attributes, children of leaf elements. Cheaper
-   * than asking the model again when the mistakes are small; `dropped` says
-   * what went. Required widgets are not invented — check them after.
+   * contain), unknown or invalid attributes, elements left without a required
+   * attribute (and what they contain), children of leaf elements. Cheaper than
+   * asking the model again when the mistakes are small; `dropped` says what
+   * went. Required widgets are not invented — check them after.
    */
   repair(tree: unknown): { tree: Tree | undefined; dropped: string[] };
   /** Host layout plus only these tags, for a second pass. */
@@ -190,6 +193,7 @@ interface CemDeclaration {
     type?: { text?: string };
     description?: string;
     schema?: Record<string, unknown>;
+    required?: boolean;
   }>;
   events?: Array<{ name: string; description?: string }>;
   slots?: Array<{ name: string; description?: string }>;
@@ -217,6 +221,7 @@ export function elementsFromCem(
             description: a.description ?? "",
             ...(values ? { values } : {}),
             ...(a.schema ? { schema: a.schema } : {}),
+            ...(a.required ? { required: true } : {}),
           };
         }),
         events: (d.events ?? []).map((e) => ({ name: e.name, description: e.description ?? "" })),
@@ -338,7 +343,8 @@ export function createCatalog(elements: CatalogElement[], options: CatalogOption
         // Events are left out: the host listens for every declared one and
         // turns it into the next turn, so the model never wires one.
         const attrs = el.attributes.map(
-          (a) => `    ${a.name}: ${a.type}${a.description ? ` — ${a.description}` : ""}`,
+          (a) =>
+            `    ${a.name}: ${a.type}${a.required ? " (required)" : ""}${a.description ? ` — ${a.description}` : ""}`,
         );
         return [head, ...attrs].join("\n");
       })
@@ -379,6 +385,10 @@ export function createCatalog(elements: CatalogElement[], options: CatalogOption
     }
     return [];
   };
+
+  /** The required attributes an element does not have. */
+  const missing = (el: CatalogElement, attrs: Record<string, unknown>): string[] =>
+    el.attributes.filter((a) => a.required && attrs[a.name] === undefined).map((a) => a.name);
 
   return {
     elements,
@@ -437,6 +447,9 @@ export function createCatalog(elements: CatalogElement[], options: CatalogOption
               attrs: {
                 type: "object",
                 properties: Object.fromEntries(el.attributes.map((a) => [a.name, attrSchema(a)])),
+                ...(el.attributes.some((a) => a.required)
+                  ? { required: el.attributes.filter((a) => a.required).map((a) => a.name) }
+                  : {}),
                 additionalProperties: false,
               },
               ...(el.leaf ? {} : { children: { type: "array", items: { $ref: "#/$defs/node" } } }),
@@ -475,6 +488,7 @@ export function createCatalog(elements: CatalogElement[], options: CatalogOption
           for (const problem of attrProblems(attr, value))
             errors.push(`${path}: ${label} ${problem}`);
         }
+        for (const name of missing(el, attrs)) errors.push(`${path}: <${tag}> needs "${name}"`);
         if (!Array.isArray(children)) errors.push(`${path}: children must be a list`);
         else if (el.leaf && children.length) errors.push(`${path}: <${tag}> takes no children`);
         else {
@@ -511,6 +525,11 @@ export function createCatalog(elements: CatalogElement[], options: CatalogOption
           const attr = el.attributes.find((a) => a.name === name);
           if (attr && !attrProblems(attr, value).length) kept[name] = value;
           else dropped.push(`${path}: <${tag} ${name}>`);
+        }
+        const needs = missing(el, kept);
+        if (needs.length) {
+          dropped.push(`${path}: <${tag}> without ${needs.join(", ")}`);
+          return undefined;
         }
         const list = Array.isArray(children) ? children : [];
         if (el.leaf && list.length) dropped.push(`${path}: children of <${tag}>`);

@@ -30,13 +30,14 @@ describe("Component docs", () => {
           description: "Customer id, e.g. `cus_1`.",
           type: "string",
           schema: { type: "string" },
+          required: true,
         },
         status: {
           description: "Which invoices to show.",
           type: '"paid" | "overdue" | "all"',
           schema: { type: "string", enum: ["paid", "overdue", "all"] },
         },
-        count: { type: "number", schema: { type: "number" } },
+        count: { type: "number", schema: { type: "number" }, required: true },
       },
     });
   });
@@ -92,6 +93,25 @@ describe("Component docs", () => {
     ]);
   });
 
+  it("marks a prop required only when the page must set it", ({ task }) => {
+    story.init(task);
+    story.given("optional props, an explicit undefined, and types the build cannot see into");
+
+    const docs = extractDocs(`
+      interface Props {
+        id: string;
+        note?: string;
+        topic: string | undefined;
+        children: React.ReactNode;
+        onPick: () => void;
+      }
+      export default function Card(props: Props) { return null; }
+    `);
+
+    story.then("only the plain required prop is marked");
+    expect(Object.keys(docs.props).filter((name) => docs.props[name]!.required)).toEqual(["id"]);
+  });
+
   it("finds the comment on named exports and Vue/Svelte props", ({ task }) => {
     story.init(task);
 
@@ -101,20 +121,26 @@ describe("Component docs", () => {
       }),
     ).toEqual({
       description: "Named.",
-      props: { a: { description: "A", type: "number", schema: { type: "number" } } },
+      props: {
+        a: { description: "A", type: "number", schema: { type: "number" }, required: true },
+      },
     });
     expect(
       extractDocs(
         `<script setup lang="ts">defineProps<{ /** Label */ label: string }>()</script>`,
         { file: "C.vue" },
       ).props,
-    ).toEqual({ label: { description: "Label", type: "string", schema: { type: "string" } } });
+    ).toEqual({
+      label: { description: "Label", type: "string", schema: { type: "string" }, required: true },
+    });
     expect(
       extractDocs(
         `<script lang="ts">let { size }: { /** Px */ size: number } = $props();</script>`,
         { file: "C.svelte" },
       ).props,
-    ).toEqual({ size: { description: "Px", type: "number", schema: { type: "number" } } });
+    ).toEqual({
+      size: { description: "Px", type: "number", schema: { type: "number" }, required: true },
+    });
     story.then("an undocumented component yields nothing rather than an error");
     expect(extractDocs(`export default function C() { return null; }`)).toEqual({ props: {} });
   });

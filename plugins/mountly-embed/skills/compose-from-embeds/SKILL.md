@@ -186,7 +186,8 @@ user has chosen an invoice.
 
 - Every team's `custom-elements.json` has a `description` on each declaration
   and on each attribute a model fills
-- `catalog.validate` rejects a tree with an unknown tag, attribute or value
+- `catalog.validate` rejects a tree with an unknown tag, attribute or value, or
+  without a required attribute (a prop with no `?`)
 - A widget event with an action produces an edited page that keeps what was
   there, and an event without one stays in its widget
 - The network panel shows each team's `embed.js` once, and one React

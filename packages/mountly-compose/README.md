@@ -1,7 +1,7 @@
 # mountly-compose
 
-A model composes one page from many teams' widgets, using what their builds
-already publish.
+Compose one page from many teams' widgets, using what their builds already
+publish. Write the page yourself or let a model write it.
 
 Each team builds its components as custom elements with `defineElementsConfig`
 from `mountly-vite-plugin`. The build emits `embed.js` and
@@ -23,6 +23,23 @@ own JSDoc and TypeScript. The host lists those two URLs per team in a registry:
 ```bash
 pnpm add mountly-compose
 ```
+
+## Without a model
+
+A page is a JSON tree of tags. Check it in CI, and render it:
+
+```ts
+const catalog = await loadCatalog("https://cdn.acme.com/registry.json");
+const page = {
+  tag: "ui-stack",
+  children: [{ tag: "billing-invoice-list", attrs: { "customer-id": "cus_1" } }],
+};
+const errors = catalog.validate(page); // unknown tags, missing or invalid attributes
+render(page, document.querySelector("main")!, catalog);
+```
+
+[Composing pages](https://jagreehal.github.io/mountly/concepts/composing-pages/)
+covers runtime values, connecting widgets and CI.
 
 ## One catalog, every step
 
@@ -111,10 +128,15 @@ keys, and `jsonSchema()` hands the same schema to constrained decoding.
 `validate` reads HTML text values (`limit="5"`) the way the element reads them.
 Objects and arrays render as JSON attributes, which the element parses.
 
+A prop without `?` is a required attribute, and `validate` rejects a widget
+without it. Booleans are exempt, because an absent one means `false`. So are
+types the build cannot see into, such as `ReactNode` or an imported type.
+
 ## Repair
 
-`repair` removes invented tags, stray attributes, out-of-range values and
-children of leaf elements, and lists what it removed. When the rest validates,
+`repair` removes invented tags, stray attributes, out-of-range values, children
+of leaf elements and widgets left without a required attribute, and lists what it
+removed. When the rest validates,
 you skip a model call. Ask the model again when a required widget is missing.
 
 ## Containers

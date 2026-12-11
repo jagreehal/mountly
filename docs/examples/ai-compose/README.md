@@ -18,8 +18,8 @@ teams/*/src/*.tsx  →  custom-elements.json (descriptions, types, schemas, slot
 
 ## Run
 
-You need [Ollama](https://ollama.com) or a hosted model (`OLLAMA_BASE_URL`,
-`MODEL`), and network access for React from esm.sh. From the repository root:
+You need network access for React from esm.sh. Composing with a model also needs
+[Ollama](https://ollama.com) or a hosted one (`OLLAMA_BASE_URL`, `MODEL`). From the repository root:
 
 ```sh
 pnpm install
@@ -27,6 +27,18 @@ pnpm --filter mountly --filter mountly-react --filter mountly-vite-plugin --filt
 pnpm --filter ai-compose-example build
 pnpm --filter ai-compose-example serve
 ```
+
+### A saved page, no model
+
+Open <http://localhost:5199/host/page.html>. It renders `pages/account.json`, a
+checked-in page built from three teams' widgets, and needs no model. Pick an
+invoice and the host adds its detail to the page.
+
+`pages/fill.js` replaces `"$customerId"` with the host's value. `pnpm --filter
+ai-compose-example run validate` checks every page in `pages/` against what the
+teams' builds publish, and CI runs it.
+
+### A page from a model
 
 Open <http://localhost:5199/host/>, pick a strategy, and ask "Where's my
 parcel?" or "Show only my overdue invoices."

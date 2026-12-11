@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Account</title>
+    <link rel="stylesheet" href="./design-system.css" />
+    <!-- Teams build with `peer: true`, so every team's widgets share this one React. -->
+    <script type="importmap">
+      {
+        "imports": {
+          "react": "https://esm.sh/react@19.2.8",
+          "react/jsx-runtime": "https://esm.sh/react@19.2.8/jsx-runtime",
+          "react-dom/client": "https://esm.sh/react-dom@19.2.8/client?deps=react@19.2.8",
+          "mountly-react": "/node_modules/mountly-react/dist/index.js",
+          "mountly/embed": "/node_modules/mountly/dist/embed.js",
+          "mountly-compose": "/node_modules/mountly-compose/dist/index.js"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <main id="page"></main>
+    <script type="module">
+      import { loadCatalog, render } from "mountly-compose";
+      import { fill, SAMPLE_VALUES } from "../pages/fill.js";
+
+      const main = document.querySelector("#page");
+      const [catalog, json] = await Promise.all([
+        loadCatalog(new URL("../registry.json", import.meta.url)),
+        fetch("../pages/account.json").then((res) => res.text()),
+      ]);
+      const page = fill(json, SAMPLE_VALUES);
+      render(page, main, catalog);
+
+      // One team's event, another widget's attribute: the host connects them.
+      main.addEventListener("pick-invoice", (event) => {
+        const detail = {
+          tag: "billing-invoice-detail",
+          attrs: { "invoice-id": event.detail.invoiceId },
+        };
+        render({ ...page, children: [...page.children, detail] }, main, catalog);
+      });
+    </script>
+  </body>
+</html>

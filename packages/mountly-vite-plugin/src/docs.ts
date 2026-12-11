@@ -27,9 +27,14 @@ export interface ComponentDocs {
   /**
    * Per prop: its JSDoc summary, its type as written (`"paid" | "overdue"`), and
    * a JSON Schema derived from that type plus any `@minimum`, `@maximum`,
-   * `@minLength`, `@maxLength`, `@pattern` or `@format` tags.
+   * `@minLength`, `@maxLength`, `@pattern` or `@format` tags. `required` when the
+   * prop has no `?`, its type does not admit `undefined`, and a schema was derived:
+   * a type the build cannot see into (`ReactNode`) may not be settable from HTML.
    */
-  props: Record<string, { description?: string; type?: string; schema?: PropSchema }>;
+  props: Record<
+    string,
+    { description?: string; type?: string; schema?: PropSchema; required?: true }
+  >;
   /** `@slot` tags on the component: `@slot - body` or `@slot actions - the buttons`. */
   slots?: Array<{ name: string; description: string }>;
 }
@@ -238,10 +243,16 @@ export function extractDocs(code: string, options: ExtractOptions = {}): Compone
       const schema = annotation
         ? { ...schemaOf(annotation, types, source), ...constraints(doc.tags) }
         : undefined;
+      const known = schema && Object.keys(schema).length > 0;
+      const required =
+        known &&
+        !member.optional &&
+        !annotation?.types?.some((t: Node) => t.type === "TSUndefinedKeyword");
       props[name] = {
         ...(doc.text ? { description: doc.text } : {}),
         ...(type ? { type } : {}),
-        ...(schema && Object.keys(schema).length ? { schema } : {}),
+        ...(known ? { schema } : {}),
+        ...(required ? { required: true } : {}),
       };
     }
     const slots = component.tags
