@@ -1,6 +1,6 @@
 {
   "name": "mountly-compose",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Teams' custom elements as a json-render catalog: read from custom-elements.json, rendered with each team's code loaded on first use",
   "license": "Apache-2.0",
   "repository": {
