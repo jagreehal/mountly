@@ -145,11 +145,11 @@ Usage:
   mountly-mcp doctor
 
 Create options:
-  -f, --framework <name>  react | vue | svelte | vanilla (default: react)
+  -f, --framework <name>  react | vanilla (default: react)
       --dir <path>        output directory (default: ./<name>)
 
 Add options (second View in an existing project):
-  -f, --framework <name>  react | vue | svelte | vanilla (default: detect)
+  -f, --framework <name>  react | vanilla (default: detect)
       --entry <path>      View entry (default: src/<name>.tsx|ts)
       --uri <ui://...>    resource URI (default: ui://app/<name>)
   -c, --config <path>     vite config (default: auto)

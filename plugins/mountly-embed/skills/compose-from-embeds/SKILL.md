@@ -8,23 +8,23 @@ description: >
   components, answer widget events with a new page, show such a page inside
   Claude or ChatGPT, or asks about "generative UI" with mountly embeds. Use
   `mountly-compose`, and `mountly-mcp/compose` for MCP hosts. Keep the catalog
-  in the teams' JSDoc and render through `render`, without `innerHTML`.
+  in the teams' JSDoc and render through `mountPage`, without `innerHTML`.
 ---
 
 # Compose a page from many teams' custom elements
 
 Each team publishes components as custom elements with `defineElementsConfig`.
 The build writes `custom-elements.json` from the components' JSDoc and prop
-types. `mountly-compose` reads those files into one catalog that gives the
-system prompt, a JSON Schema, validation and rendering. The model returns a
-tree of tags. The page checks it, creates the elements, and loads each team's
-code the first time one of its tags appears.
+types. `mountly-compose` reads those files into one json-render catalog that
+gives the system prompt, a JSON Schema, validation and rendering. The model
+returns a json-render spec. The page checks it, renders it, and loads each
+team's code the first time one of its tags appears.
 
 ## Do not
 
 - Write a catalog by hand or copy descriptions into the host. Descriptions live
   as JSDoc next to each component, and a copy drifts from the source.
-- Put model output on the page with `innerHTML`, or render a tree that failed
+- Put model output on the page with `innerHTML`, or render a spec that failed
   `catalog.validate`. Validation stands between the model and the DOM.
 - Rebuild the page on every turn. Send the current page.
 - Send every DOM event to the model. Name the ones that matter as actions.
@@ -82,14 +82,21 @@ code the first time one of its tags appears.
    {
      "show-invoice": {
        "description": "Show that invoice in full next to the list.",
+       "label": "Show invoice {invoiceId}",
        "on": ["billing-invoice-list:pick-invoice"],
        "params": ["invoiceId"],
-       "show": ["billing-invoice-detail"]
+       "show": ["billing-invoice-detail"],
+       "inPage": true
      }
    }
    ```
 
-   The catalog throws on an action that names an unknown tag or event.
+   In an MCP host, `label` is what the chat shows as the user's message. The
+   catalog throws on an action that names an unknown tag, event or param.
+
+   Set `inPage` when the click needs no decision: the page adds the widget with no
+   model call. Leave it off for actions the agent should think about, such as a
+   dispute.
 
 5. **Server:** load the catalog and ask any model.
 
@@ -97,21 +104,22 @@ code the first time one of its tags appears.
    import { loadCatalog } from "mountly-compose";
 
    const catalog = await loadCatalog(registryUrl, { actions });
-   const action = event && catalog.action(event);
    const scope = action ? catalog.forAction(action, current) : catalog;
    const reply = await model({
      system: scope.prompt(),
-     user: catalog.turn({ request, context, current, event }),
+     user: catalog.turn({ request, context, current, action }),
      format: scope.jsonSchema(), // constrained decoding, where the provider has it
    });
-   const errors = scope.validate(tree, { require: action?.show });
-   // On errors, try scope.repair(tree); send what remains back once.
+   const require = action && catalog.actions[action.name].show;
+   const errors = scope.validate(spec, { require });
+   // On errors, send them back to the model once.
    ```
 
    `context` holds the facts the model fills ids from: the signed-in customer
-   and their orders.
+   and their orders. `action` is `{ name, params }`, from the page.
 
-6. **Page:** map the shared framework, render, and keep the tree.
+6. **Page:** map the shared framework, mount, and send `page.spec()` with each
+   action. It returns the page on screen with its live state.
 
    ```html
    <script type="importmap">
@@ -122,37 +130,37 @@ code the first time one of its tags appears.
          "react-dom/client": "…",
          "mountly-react": "…",
          "mountly/embed": "…",
-         "mountly-compose": "…"
+         "mountly-compose": "…/mountly-compose/dist/browser.js"
        }
      }
    </script>
    ```
 
    ```ts
-   import { render } from "mountly-compose";
+   import { mountPage } from "mountly-compose"; // "mountly-compose/react" with a bundler
 
-   render(tree, main, catalog);
-   current = tree;
-   for (const name of catalog.triggers()) {
-     main.addEventListener(name, (e) => {
-       const event = { name, tag: e.target.tagName.toLowerCase(), detail: e.detail };
-       if (catalog.action(event)) nextTurn({ event, current });
-     });
-   }
+   const page = mountPage(spec, main, catalog, {
+     onAction: (name, params) => nextTurn({ action: { name, params }, current: page.spec() }),
+   });
+   page.update(nextSpec);
    ```
+
+   A page that needs no model can connect widgets in the spec: bind `on`, and
+   read the event's detail from `{ "$state": "/event/…" }`.
 
 7. **Style the host layout.** `ui-stack`, `ui-grid` and `ui-note` belong to the
    page, so give them CSS. Pass different ones with
    `loadCatalog(url, { layout })`.
 
-## Containers, streaming and MCP
+## Containers, edits and MCP
 
 - **Containers.** A component with `@slot` tags in its JSDoc holds other teams'
-  widgets, and a child sets `"slot"` to fill a named one. Build that team with
-  `shadow: true` so its slots project.
-- **Streaming.** Render `catalog.repair(parsePartialTree(text)).tree` as the
-  reply arrives. `render` keeps unchanged elements mounted. It matches by
-  position, so a reorder remounts the widgets from that position on.
+  widgets. `children` fills the default slot and `slots` the named ones. Build
+  that team with `shadow: true` so its slots project.
+- **Edits.** An element under the same key and type stays mounted, so ask the
+  model to keep keys. `catalog.turn` does.
+- **Other json-render components.** Spread `componentDefinitions(catalog.elements)`
+  into your own catalog and `elementRenderers(catalog)` into its renderer.
 - **Inside Claude or ChatGPT.** `registerComposeApp` from `mountly-mcp/compose`
   turns the catalog into the `show_page` tool's description, and the agent
   composes. The view runs at a `null` origin, so serve embeds and the runtime
@@ -165,7 +173,7 @@ code the first time one of its tags appears.
 
 Past a dozen widgets, one prompt pulls in near misses. Show the model
 `catalog.menu()` first, let it pick five tags at most, then compose with
-`catalog.narrow([...picked, ...tagsIn(current)])`. An action with `show`
+`catalog.narrow([...picked, ...typesIn(current)])`. An action with `show`
 names its widgets and skips the first pass.
 
 ## Descriptions compete
@@ -186,7 +194,8 @@ user has chosen an invoice.
 
 - Every team's `custom-elements.json` has a `description` on each declaration
   and on each attribute a model fills
-- `catalog.validate` rejects a tree with an unknown tag, attribute or value
+- `catalog.validate` rejects a spec with an unknown tag, attribute or value, or
+  without a required attribute (a prop with no `?`)
 - A widget event with an action produces an edited page that keeps what was
   there, and an event without one stays in its widget
 - The network panel shows each team's `embed.js` once, and one React

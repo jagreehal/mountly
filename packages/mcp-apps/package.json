@@ -1,7 +1,7 @@
 {
   "name": "mountly-mcp",
   "version": "5.0.1",
-  "description": "Build MCP Apps (SEP-1865) views from React, Vue or Svelte components — new or existing. One build emits the ui:// resource, its sidecar, and the MCP server wiring.",
+  "description": "Build MCP Apps (SEP-1865) views from React components — new or existing. One build emits the ui:// resource, its sidecar, and the MCP server wiring.",
   "keywords": [
     "chatgpt",
     "claude",
@@ -13,10 +13,8 @@
     "model-context-protocol",
     "react",
     "sep-1865",
-    "svelte",
     "ui-resource",
-    "vite-plugin",
-    "vue"
+    "vite-plugin"
   ],
   "license": "Apache-2.0",
   "repository": {
@@ -93,22 +91,6 @@
       "types": "./dist/compose/index.d.ts",
       "import": "./dist/compose/index.js"
     },
-    "./json-render/app": {
-      "types": "./dist/json-render/app.d.ts",
-      "import": "./dist/json-render/app.js"
-    },
-    "./json-render/mcp": {
-      "types": "./dist/json-render/mcp.d.ts",
-      "import": "./dist/json-render/mcp.js"
-    },
-    "./vue": {
-      "types": "./dist/vue/index.d.ts",
-      "import": "./dist/vue/index.js"
-    },
-    "./svelte": {
-      "types": "./dist/svelte/index.d.ts",
-      "import": "./dist/svelte/index.js"
-    },
     "./vite": {
       "types": "./dist/vite/index.d.ts",
       "import": "./dist/vite/index.js"
@@ -144,8 +126,8 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
-    "@json-render/core": "0.20.0",
-    "@json-render/react": "0.20.0",
+    "@json-render/core": "0.24.0",
+    "@json-render/react": "0.24.0",
     "@openai/mcp-extensions": "^0.1.0",
     "@testing-library/react": "^16.3.2",
     "@types/react": "^19.2.18",
@@ -154,8 +136,6 @@
     "axe-core": "4.13.0",
     "jsdom": "^30.0.1",
     "mountly-compose": "workspace:*",
-    "mountly-svelte": "workspace:^",
-    "mountly-vue": "workspace:^",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "tsup": "^8.5.1",
@@ -163,17 +143,15 @@
     "vite": "^8.1.5"
   },
   "peerDependencies": {
-    "@json-render/core": "^0.20.0",
-    "@json-render/react": "^0.20.0",
+    "@json-render/core": "^0.24.0",
+    "@json-render/react": "^0.24.0",
     "@openai/mcp-extensions": "^0.1.0",
     "ai": "^7.0.65",
     "axe-core": ">=4.10.0",
     "mountly-compose": "^0.1.0",
-    "mountly-svelte": "^2.1.0",
-    "mountly-vue": "^2.1.0",
     "playwright": ">=1.62.1",
-    "react": "^18 || ^19",
-    "react-dom": "^18 || ^19",
+    "react": "^19",
+    "react-dom": "^19",
     "vite": "^8"
   },
   "peerDependenciesMeta": {
@@ -193,12 +171,6 @@
       "optional": true
     },
     "react-dom": {
-      "optional": true
-    },
-    "mountly-vue": {
-      "optional": true
-    },
-    "mountly-svelte": {
       "optional": true
     },
     "playwright": {

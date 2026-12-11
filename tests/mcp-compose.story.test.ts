@@ -59,6 +59,7 @@ async function connect() {
       actions: {
         "show-invoice": {
           description: "Show that invoice.",
+          label: "Show invoice {invoiceId}",
           on: ["billing-invoice-list:pick-invoice"],
           params: ["invoiceId"],
         },
@@ -87,11 +88,17 @@ describe("A page composed by the agent, shown in an MCP host", () => {
     const { tools } = await client.listTools();
     const tool = tools.find((t: { name: string }) => t.name === "show_page");
     story.then("the agent reads every component, its attributes and the actions");
-    expect(tool.description).toContain("<billing-invoice-list> — A customer's invoices.");
+    expect(tool.description).toContain("billing-invoice-list — A customer's invoices.");
     expect(tool.description).toContain("limit: number");
     expect(tool.description).toContain("Fill customer ids from the conversation.");
     expect(tool.description).toContain("- show-invoice — Show that invoice.");
+    expect(tool.description).toContain('"Show invoice {invoiceId}" is the action show-invoice.');
     expect(tool._meta.ui.resourceUri).toBe("ui://mountly/compose.html");
+    expect(tool.annotations).toEqual({
+      readOnlyHint: true,
+      destructiveHint: false,
+      openWorldHint: false,
+    });
 
     story.then("the view is allowed to load exactly the teams' and runtime origins");
     const resource = await client.readResource({ uri: "ui://mountly/compose.html" });
@@ -107,21 +114,26 @@ describe("A page composed by the agent, shown in an MCP host", () => {
     await server.close();
   });
 
-  it("validates the page, repairs small mistakes, and hands the rest back", async ({ task }) => {
+  it("validates the page, fixes its structure, and hands the rest back", async ({ task }) => {
     story.init(task);
     const { client, server } = await connect();
-    const list = (attrs: Record<string, unknown>) => ({
-      page: { tag: "ui-stack", children: [{ tag: "billing-invoice-list", attrs }] },
-    });
+    const show = (element: object, children = ["list"]) =>
+      client.callTool({
+        name: "show_page",
+        arguments: {
+          spec: {
+            root: "page",
+            elements: { page: { type: "ui-stack", props: {}, children }, list: element },
+          },
+        },
+      });
+    const list = (props: object) => ({ type: "billing-invoice-list", props, children: [] });
 
     story.then("a valid page reaches the view with the elements and actions to render it");
-    const ok = await client.callTool({
-      name: "show_page",
-      arguments: list({ "customer-id": "c1" }),
-    });
+    const ok = await show(list({ "customer-id": "c1" }));
     expect(ok.isError).toBeFalsy();
-    expect(ok.content[0].text).toBe("Showing billing-invoice-list.");
-    expect(ok.structuredContent.page.children[0].tag).toBe("billing-invoice-list");
+    expect(ok.content[0].text).toMatch(/^Page \w{6} shows billing-invoice-list\.$/);
+    expect(ok.structuredContent.spec.elements.list.type).toBe("billing-invoice-list");
     expect(ok.structuredContent.elements.map((el: { tag: string }) => el.tag)).toEqual([
       "ui-stack",
       "ui-grid",
@@ -130,18 +142,33 @@ describe("A page composed by the agent, shown in an MCP host", () => {
     ]);
     expect(Object.keys(ok.structuredContent.actions)).toEqual(["show-invoice"]);
 
-    story.then("a value out of range is stripped, and the agent is told what went");
-    const fixed = await client.callTool({
-      name: "show_page",
-      arguments: list({ "customer-id": "c1", limit: 99 }),
-    });
-    expect(fixed.content[0].text).toContain("Removed what the catalog does not allow");
-    expect(fixed.structuredContent.page.children[0].attrs).toEqual({ "customer-id": "c1" });
+    story.then("the agent hears only about widgets on the page");
+    const detached = await show(list({ "customer-id": "c1" }), []);
+    expect(detached.content[0].text).toMatch(/shows host layout only\.$/);
 
-    story.then("a page that cannot be saved is an error the agent can act on");
-    const bad = await client.callTool({ name: "show_page", arguments: { page: { tag: "div" } } });
+    story.then("a widget needs no empty children");
+    const { children: _, ...childless } = list({ "customer-id": "c1" });
+    expect((await show(childless)).isError).toBeFalsy();
+
+    story.then("a child that does not exist is dropped");
+    const fixed = await show(list({ "customer-id": "c1" }), ["list", "gone"]);
+    expect(fixed.structuredContent.spec.elements.page.children).toEqual(["list"]);
+
+    story.then("anything else is an error the agent can act on");
+    const range = await show(list({ "customer-id": "c1", limit: 99 }));
+    expect(range.isError).toBe(true);
+    expect(range.content[0].text).toContain("elements/list/props/limit");
+    const bad = await client.callTool({ name: "show_page", arguments: { spec: "div" } });
     expect(bad.isError).toBe(true);
-    expect(bad.content[0].text).toContain("unknown tag <div>");
+    for (const [broken, where] of [
+      [null, "elements/list"],
+      [{ ...list({}), children: "x" }, "elements/list/children"],
+      [{ ...list({}), repeat: null }, "elements/list/repeat"],
+    ] as const) {
+      const result = await show(broken as never);
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain(where);
+    }
 
     await client.close();
     await server.close();

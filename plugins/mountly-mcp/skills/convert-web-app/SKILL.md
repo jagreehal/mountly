@@ -1,7 +1,7 @@
 ---
 name: convert-web-app
 description: >
-  Turn an existing React, Vue, or Svelte component or web app into an MCP Apps
+  Turn an existing React component or web app into an MCP Apps
   View with Mountly. Use when the user asks to wrap existing UI as an MCP App,
   convert a SPA or iframe embed to MCP Apps, or reuse a website component as a View.
 ---
@@ -9,7 +9,7 @@ description: >
 # Convert a web component / app into an MCP App View
 
 Keep the component's public props unchanged. Mountly supplies tool data through
-hooks/composables (or Svelte props). Do not rename props to match MCP.
+hooks. Do not rename props to match MCP.
 
 ## Do not
 

@@ -1,13 +1,14 @@
-import { createApp } from "vue";
+import { createElement } from "react";
+import { createRoot } from "react-dom/client";
 import { expect, test, vi } from "vitest";
-import ReleaseReadiness from "../../docs/examples/mcp-release-readiness/src/ReleaseReadiness.vue";
-import McpReleaseReadiness from "../../docs/examples/mcp-release-readiness/src/McpReleaseReadiness.vue";
+import { ReleaseReadiness } from "../../docs/examples/mcp-release-readiness/src/ReleaseReadiness";
+import { McpReleaseReadiness } from "../../docs/examples/mcp-release-readiness/src/McpReleaseReadiness";
 import type {
   ReleaseDecision,
   ReleaseReport,
 } from "../../docs/examples/mcp-release-readiness/src/types";
 import { McpViewClient, runBridge } from "../../packages/mcp-apps/dist/bridge/index.js";
-import { createMcpView } from "../../packages/mcp-apps/dist/vue/index.js";
+import { createMcpView } from "../../packages/mcp-apps/dist/react/index.js";
 
 const report: ReleaseReport = {
   releaseId: "rel_checkout_api_042",
@@ -41,12 +42,14 @@ test("the reusable release component renders without an MCP context", async () =
   const container = document.createElement("div");
   document.body.appendChild(container);
   const decide = vi.fn<(decision: ReleaseDecision) => void>();
-  const app = createApp(ReleaseReadiness, { report, onDecide: decide });
+  const root = createRoot(container);
 
   try {
-    app.mount(container);
+    root.render(createElement(ReleaseReadiness, { report, onDecide: decide }));
 
-    expect(container.querySelector("h1")?.textContent).toContain("checkout-api");
+    await vi.waitFor(() =>
+      expect(container.querySelector("h1")?.textContent).toContain("checkout-api"),
+    );
     expect(container.textContent).toContain("2 destructive statements");
     expect(container.textContent).toContain("Hold for review");
 
@@ -58,7 +61,7 @@ test("the reusable release component renders without an MCP context", async () =
 
     expect(decide).toHaveBeenCalledWith("approve");
   } finally {
-    app.unmount();
+    root.unmount();
     container.remove();
   }
 });

@@ -1,6 +1,6 @@
 ---
 title: MCP Apps
-description: Build React, Vue, or Svelte Views for MCP Apps and install them on the server you already run.
+description: Build React Views for MCP Apps and install them on the server you already run.
 ---
 
 You need interactive UI next to an MCP tool result. [MCP Apps](https://github.com/modelcontextprotocol/ext-apps)
@@ -39,13 +39,13 @@ createMcpView(Dashboard);
 
 ## Pick a path
 
-| You have                         | You run                                                            |
-| -------------------------------- | ------------------------------------------------------------------ |
-| Empty folder                     | `mountly-mcp create`                                               |
-| Existing React / Vue / Svelte UI | `createMcpView` + Vite                                             |
-| Second View in the same project  | `mountly-mcp add`                                                  |
-| Production MCP server            | `registerMcpApps()` before `connect`                               |
-| Host or bridge protocol work     | [`@modelcontextprotocol/ext-apps`](/mountly/mcp-apps/vs-ext-apps/) |
+| You have                        | You run                                                            |
+| ------------------------------- | ------------------------------------------------------------------ |
+| Empty folder                    | `mountly-mcp create`                                               |
+| Existing React UI               | `createMcpView` + Vite                                             |
+| Second View in the same project | `mountly-mcp add`                                                  |
+| Production MCP server           | `registerMcpApps()` before `connect`                               |
+| Host or bridge protocol work    | [`@modelcontextprotocol/ext-apps`](/mountly/mcp-apps/vs-ext-apps/) |
 
 You keep auth, transports, prompts, ordinary tools, and deploy. Mountly owns
 View build, bridge HTML, and registration. The wire protocol stays on
@@ -58,24 +58,21 @@ View build, bridge HTML, and registration. The wire protocol stays on
 npm install mountly-mcp react react-dom
 npm install @modelcontextprotocol/sdk   # if you import McpServer
 npm install -D vite @vitejs/plugin-react
-
-# Vue or Svelte
-npm install mountly-mcp mountly-vue vue   # or mountly-svelte + svelte
 ```
 
-Floor: Node 20+, React 18, Vite 8. Check with
+Floor: Node 20+, React 19, Vite 8. Check with
 `npx mountly-mcp doctor`.
 
 ## Modules
 
-| Module                                       | Job                                   |
-| -------------------------------------------- | ------------------------------------- |
-| `mountly-mcp/react` (also `/vue`, `/svelte`) | Wrap a component; expose tool data    |
-| `mountly-mcp/react/openai`                   | `useOpenAIExtensions` (ChatGPT peer)  |
-| `mountly-mcp/vite` + `/artifact`             | Emit and read App artifacts           |
-| `mountly-mcp/server`                         | `registerMcpApps` on your `McpServer` |
-| `mountly-mcp/openai/server`                  | ChatGPT entrypoint / settings helpers |
-| CLI `dev` / `verify`                         | Local AppBridge host and CI checks    |
+| Module                           | Job                                   |
+| -------------------------------- | ------------------------------------- |
+| `mountly-mcp/react`              | Wrap a component; expose tool data    |
+| `mountly-mcp/react/openai`       | `useOpenAIExtensions` (ChatGPT peer)  |
+| `mountly-mcp/vite` + `/artifact` | Emit and read App artifacts           |
+| `mountly-mcp/server`             | `registerMcpApps` on your `McpServer` |
+| `mountly-mcp/openai/server`      | ChatGPT entrypoint / settings helpers |
+| CLI `dev` / `verify`             | Local AppBridge host and CI checks    |
 
 ## Docs map
 

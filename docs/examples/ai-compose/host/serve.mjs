@@ -5,8 +5,8 @@ import { loadCatalog } from "mountly-compose";
 import { scope, STRATEGIES } from "../lab/strategies.mjs";
 
 /**
- * The agent side: POST /api/compose { prompt?, current?, event?, strategy?, model? }
- * → a tree the page can render. With `current`, the model edits that page
+ * The agent side: POST /api/compose { prompt?, current?, action?, strategy?, model? }
+ * → a spec the page can render. With `current`, the model edits that page
  * rather than starting over. Everything else is static files.
  */
 const root = new URL("../", import.meta.url);
@@ -34,58 +34,38 @@ createServer(async (req, res) => {
   if (req.method === "POST" && url.pathname === "/api/compose") {
     let body = "";
     for await (const chunk of req) body += chunk;
-    const {
-      prompt,
-      current,
-      event,
-      stream,
-      strategy = "shortlist",
-      model = process.env.MODEL ?? "gpt-oss:20b-cloud",
-    } = JSON.parse(body);
+    res.setHeader("content-type", "application/json");
     const started = Date.now();
-    // With `stream`, the reply is newline-delimited events: `text` as the model
-    // writes, `reset` before a retry, then `done` with the checked tree.
-    const send = (event) => res.write(`${JSON.stringify(event)}\n`);
-    if (stream) res.setHeader("content-type", "application/x-ndjson");
     try {
-      const out = await STRATEGIES[strategy]({
+      const {
+        prompt,
+        current,
+        action,
+        strategy = "shortlist",
+        model = process.env.MODEL ?? "deepseek-v4.1-flash",
+      } = JSON.parse(body);
+      const { spec } = await STRATEGIES[strategy]({
         model,
         prompt,
         current,
-        event,
+        action,
         context: CONTEXT,
         catalog,
-        ...(stream
-          ? {
-              onText: (text) => send({ type: "text", text }),
-              onReset: () => send({ type: "reset" }),
-            }
-          : {}),
       });
       // Check in the scope the strategy answered in: an action's catalog and required widgets.
-      const scoped = scope({ catalog, current, event });
-      const result = {
-        tree: out.tree,
-        errors: scoped.catalog.validate(out.tree, { require: scoped.require }),
-        ms: Date.now() - started,
-        strategy,
-        model,
-      };
-      if (stream) {
-        send({ type: "done", ...result });
-        res.end();
-      } else {
-        res.setHeader("content-type", "application/json");
-        res.end(JSON.stringify(result));
-      }
+      const scoped = scope({ catalog, current, action });
+      const errors = scoped.catalog.validate(spec, { require: scoped.require });
+      res.end(
+        JSON.stringify({
+          ...(errors.length ? { errors } : { spec }),
+          ms: Date.now() - started,
+          strategy,
+          model,
+        }),
+      );
     } catch (error) {
-      if (stream) {
-        send({ type: "error", error: String(error.message ?? error) });
-        res.end();
-      } else {
-        res.statusCode = 500;
-        res.end(JSON.stringify({ error: String(error.message ?? error) }));
-      }
+      res.statusCode = 500;
+      res.end(JSON.stringify({ error: String(error.message ?? error) }));
     }
     return;
   }

@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useSyncExternalStore } from "react";
 import type {
   McpUiDisplayMode,
   McpUiHostContext,
@@ -112,18 +112,18 @@ export function useHostStyles(): void {
   useHostFonts();
 }
 
+function observeDocumentTheme(onChange: () => void): () => void {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-theme", "class"],
+  });
+  return () => observer.disconnect();
+}
+
 /** The document theme, kept current as `data-theme` or the `dark` class change. */
 export function useDocumentTheme(): McpUiTheme {
-  const [theme, setTheme] = useState(getDocumentTheme);
-  useEffect(() => {
-    const observer = new MutationObserver(() => setTheme(getDocumentTheme()));
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["data-theme", "class"],
-    });
-    return () => observer.disconnect();
-  }, []);
-  return theme;
+  return useSyncExternalStore(observeDocumentTheme, getDocumentTheme);
 }
 
 /**

@@ -33,7 +33,7 @@ function ownVersion(): string {
   return pkg.version;
 }
 
-const SUPPORTED = ["react", "vue", "svelte", "vanilla"] as const;
+const SUPPORTED = ["react", "vanilla"] as const;
 type Framework = (typeof SUPPORTED)[number];
 
 export interface CreateArgs {

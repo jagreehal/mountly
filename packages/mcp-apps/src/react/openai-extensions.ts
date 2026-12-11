@@ -21,7 +21,7 @@ export function useOpenAIExtensions(): OpenAIExtensions {
   const app = ctx.app;
   const ref = useRef<{ app: McpViewClient; extensions: OpenAIExtensions } | null>(null);
   if (ref.current?.app !== app) {
-    // OpenAIExtensions is typed against ext-apps' App, but only calls methods McpViewClient has.
+    // Typed against ext-apps' App. McpViewClient has each method it calls, with the same arguments.
     ref.current = { app, extensions: new OpenAIExtensions(app as never) };
   }
   return ref.current.extensions;

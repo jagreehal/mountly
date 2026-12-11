@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Account</title>
+    <link rel="stylesheet" href="./design-system.css" />
+    <!-- Teams build with `peer: true`, so every team's widgets share this one React. -->
+    <script type="importmap">
+      {
+        "imports": {
+          "react": "https://esm.sh/react@19.2.8",
+          "react/jsx-runtime": "https://esm.sh/react@19.2.8/jsx-runtime",
+          "react-dom/client": "https://esm.sh/react-dom@19.2.8/client?deps=react@19.2.8",
+          "mountly-react": "/node_modules/mountly-react/dist/index.js",
+          "mountly/embed": "/node_modules/mountly/dist/embed.js",
+          "mountly-compose": "/node_modules/mountly-compose/dist/browser.js"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <main id="page"></main>
+    <script type="module">
+      import { loadCatalog, mountPage } from "mountly-compose";
+
+      const json = (path) => fetch(path).then((res) => res.json());
+      const [catalog, page, state] = await Promise.all([
+        loadCatalog(new URL("../registry.json", import.meta.url)),
+        json("../pages/account.json"),
+        json("../pages/state.json"), // a real host reads these from its session
+      ]);
+      mountPage(page, document.querySelector("#page"), catalog, { state });
+    </script>
+  </body>
+</html>

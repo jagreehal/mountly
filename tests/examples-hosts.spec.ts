@@ -50,11 +50,11 @@ test("shared-react host import map includes jsx runtime mapping", async ({ page 
     return el ? JSON.parse(el.textContent ?? "{}").imports : {};
   });
   story.then("react is mapped");
-  expect(imports["react"]).toContain("react@18");
+  expect(imports["react"]).toContain("react@19");
   story.then("jsx-runtime is mapped");
   expect(imports["react/jsx-runtime"]).toContain("jsx-runtime");
   story.then("react-dom/client is mapped");
-  expect(imports["react-dom/client"]).toContain("react-dom@18");
+  expect(imports["react-dom/client"]).toContain("react-dom@19");
   const screenshotPath = testInfo.outputPath("shared-react-host.png");
   await page.screenshot({ path: screenshotPath, fullPage: true });
   story.screenshot({ path: screenshotPath, alt: "Shared React host" });
@@ -74,9 +74,9 @@ test("marketing-site production example ships correct import map and host-token 
       inlineStyle: inlineMount?.getAttribute("style") ?? "",
     };
   });
-  expect(result.imports["react"]).toContain("react@18");
+  expect(result.imports["react"]).toContain("react@19");
   expect(result.imports["react/jsx-runtime"]).toContain("jsx-runtime");
-  expect(result.imports["react-dom/client"]).toContain("react-dom@18");
+  expect(result.imports["react-dom/client"]).toContain("react-dom@19");
   expect(result.imports["mountly"]).toContain("/packages/mountly/dist/index.js");
   expect(result.imports["mountly-react"]).toContain(
     "/packages/adapters/mountly-react/dist/index.js",

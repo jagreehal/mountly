@@ -76,6 +76,13 @@ export interface McpViewClientOptions {
   requestTimeoutMs?: number;
 }
 
+export interface McpViewCallOptions {
+  /** Cancels the call, and tells the host so. */
+  signal?: AbortSignal;
+  /** Milliseconds before this call gives up, in place of `requestTimeoutMs`. */
+  timeout?: number;
+}
+
 interface JsonRpcMessage {
   jsonrpc: "2.0";
   id?: number | string;
@@ -93,6 +100,7 @@ export class McpViewClient {
   #pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
   #listeners = new Map<keyof McpViewEventMap, Set<Listener<keyof McpViewEventMap>>>();
   #handlers = new Map<keyof McpViewEventMap, Listener<keyof McpViewEventMap>>();
+  #notificationHandlers = new Map<string, (message: unknown) => unknown>();
   #hostCapabilities: McpUiHostCapabilities | undefined;
   #hostInfo: Implementation | undefined;
   #hostContext: McpUiHostContext | undefined;
@@ -159,12 +167,37 @@ export class McpViewClient {
     return this.#hostContext;
   }
 
+  /**
+   * Call a host method this client has no named method for. Takes the same
+   * arguments as ext-apps' `App.request`, so packages built for `App` can use it.
+   */
+  async request<T>(
+    call: { method: string; params?: object },
+    schema: { parse(result: unknown): T },
+    options?: McpViewCallOptions,
+  ): Promise<T> {
+    return schema.parse(await this.#request(call.method, call.params, options));
+  }
+
+  /** Handle a host notification, named by the schema's `method`. One handler per method. */
+  setNotificationHandler<T>(
+    schema: { shape: { method: { value: string } }; parse(message: unknown): T },
+    handler: (notification: T) => void | Promise<void>,
+  ): void {
+    this.#notificationHandlers.set(schema.shape.method.value, (message) =>
+      handler(schema.parse(message)),
+    );
+  }
+
   callServerTool(params: Params<CallToolRequest>): Promise<CallToolResult> {
     return this.#request("tools/call", params) as Promise<CallToolResult>;
   }
 
-  readServerResource(params: Params<ReadResourceRequest>): Promise<ReadResourceResult> {
-    return this.#request("resources/read", params) as Promise<ReadResourceResult>;
+  readServerResource(
+    params: Params<ReadResourceRequest>,
+    options?: McpViewCallOptions,
+  ): Promise<ReadResourceResult> {
+    return this.#request("resources/read", params, options) as Promise<ReadResourceResult>;
   }
 
   listServerResources(params: Params<ListResourcesRequest> = {}): Promise<ListResourcesResult> {
@@ -172,15 +205,21 @@ export class McpViewClient {
   }
 
   /** Put a message in the conversation, as if the user sent it. */
-  sendMessage(params: McpUiMessageRequest["params"]): Promise<McpUiMessageResult> {
-    return this.#request("ui/message", params) as Promise<McpUiMessageResult>;
+  sendMessage(
+    params: McpUiMessageRequest["params"],
+    options?: McpViewCallOptions,
+  ): Promise<McpUiMessageResult> {
+    return this.#request("ui/message", params, options) as Promise<McpUiMessageResult>;
   }
 
   /** Tell the model what the user did in the View, without sending a message. */
   updateModelContext(
     params: McpUiUpdateModelContextRequest["params"],
+    options?: McpViewCallOptions,
   ): Promise<Record<string, unknown>> {
-    return this.#request("ui/update-model-context", params) as Promise<Record<string, unknown>>;
+    return this.#request("ui/update-model-context", params, options) as Promise<
+      Record<string, unknown>
+    >;
   }
 
   openLink(params: McpUiOpenLinkRequest["params"]): Promise<McpUiOpenLinkResult> {
@@ -300,25 +339,41 @@ export class McpViewClient {
     );
   }
 
-  #request(method: string, params: object): Promise<unknown> {
+  #request(
+    method: string,
+    params?: object,
+    { signal, timeout }: McpViewCallOptions = {},
+  ): Promise<unknown> {
     const id = this.#nextId++;
-    const timeoutMs = this.options.requestTimeoutMs ?? 60_000;
+    const timeoutMs = timeout ?? this.options.requestTimeoutMs ?? 60_000;
     return new Promise((resolve, reject) => {
+      signal?.throwIfAborted();
       const timer = setTimeout(() => {
-        this.#pending.delete(id);
+        settle();
         reject(new McpViewRequestError(-32001, `Request timed out: ${method}`));
       }, timeoutMs);
+      const cancel = () => {
+        settle();
+        reject(signal!.reason);
+        this.#notify("notifications/cancelled", { requestId: id, reason: String(signal!.reason) });
+      };
+      const settle = () => {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", cancel);
+        this.#pending.delete(id);
+      };
+      signal?.addEventListener("abort", cancel);
       this.#pending.set(id, {
         resolve: (value) => {
-          clearTimeout(timer);
+          settle();
           resolve(value);
         },
         reject: (error) => {
-          clearTimeout(timer);
+          settle();
           reject(error);
         },
       });
-      this.#post({ id, method, params: params as Record<string, unknown> });
+      this.#post({ id, method, ...(params && { params: params as Record<string, unknown> }) });
     });
   }
 
@@ -355,6 +410,7 @@ export class McpViewClient {
       return;
     }
 
+    void this.#notificationHandlers.get(message.method)?.(message);
     const name = NOTIFICATION_EVENTS[message.method];
     if (!name) return;
     const params = (message.params ?? {}) as McpViewEventMap[typeof name];

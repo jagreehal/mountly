@@ -1,11 +1,13 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { createCatalog, loadCatalog, tagsIn } from "mountly-compose";
+import { createCatalog, loadCatalog, typesIn } from "mountly-compose";
 import { scope, STRATEGIES } from "./strategies.mjs";
 import { DISTRACTORS } from "./distractors.mjs";
 
 /**
+ *   Keys come from the environment: node --env-file=… lab/run.mjs
+ *
  *   node lab/run.mjs                         # every strategy × model × prompt
- *   MODELS=gpt-oss:20b-cloud STRATEGIES=html,choose PROMPTS=0,1 node lab/run.mjs
+ *   MODELS=deepseek-v4.1-flash STRATEGIES=constrained,choose PROMPTS=0,1 node lab/run.mjs
  *   SCALE=1 node lab/run.mjs                 # add 40 unrelated widgets to the catalog
  */
 const CONTEXT = {
@@ -16,36 +18,33 @@ const CONTEXT = {
   ],
 };
 
-const find = (tree, tag) => {
-  const hits = [];
-  const walk = (n) => {
-    if (n.tag === tag) hits.push(n);
-    (n.children ?? []).forEach(walk);
-  };
-  walk(tree);
-  return hits;
-};
+/** The props of every element of this type. */
+const find = (spec, type) =>
+  Object.values(spec.elements)
+    .filter((el) => el.type === type)
+    .map((el) => el.props);
 
-const CHARGED_TWICE_PAGE = {
-  tag: "ui-stack",
-  attrs: {},
-  children: [
-    { tag: "billing-invoice-list", attrs: { "customer-id": "cus_ada", status: "all" } },
-    { tag: "support-contact-card", attrs: { topic: "Billing" } },
-  ],
-};
-const OWE_PAGE = {
-  tag: "ui-stack",
-  attrs: {},
-  children: [
-    { tag: "billing-balance-card", attrs: { "customer-id": "cus_ada" } },
-    { tag: "billing-invoice-list", attrs: { "customer-id": "cus_ada", status: "all" } },
-  ],
-};
+/** A column of widgets: `[type, props]` each, keyed by type. */
+const page = (...widgets) => ({
+  root: "page",
+  elements: {
+    page: { type: "ui-stack", props: {}, children: widgets.map(([type]) => type) },
+    ...Object.fromEntries(widgets.map(([type, props]) => [type, { type, props, children: [] }])),
+  },
+});
+
+const CHARGED_TWICE_PAGE = page(
+  ["billing-invoice-list", { "customer-id": "cus_ada", status: "all" }],
+  ["support-contact-card", { topic: "Billing" }],
+);
+const OWE_PAGE = page(
+  ["billing-balance-card", { "customer-id": "cus_ada" }],
+  ["billing-invoice-list", { "customer-id": "cus_ada", status: "all" }],
+);
 
 /**
  * `need`: must appear. `allow`: fine to appear. `check`: the ids/values are right.
- * `current` + `event` make it an edit turn; `keep` must survive the edit.
+ * `current` + `action` make it an edit turn; `keep` must survive the edit.
  */
 export const PROMPTS = [
   {
@@ -57,13 +56,13 @@ export const PROMPTS = [
     prompt: "Where's my parcel?",
     need: ["shipping-order-tracker"],
     allow: [],
-    check: (t) => find(t, "shipping-order-tracker").some((n) => n.attrs["order-id"] === "ord_77"),
+    check: (t) => find(t, "shipping-order-tracker").some((n) => n["order-id"] === "ord_77"),
   },
   {
     prompt: "The thing that arrived is broken, I want to send it back.",
     need: ["shipping-return-form"],
     allow: ["support-contact-card", "shipping-order-tracker"],
-    check: (t) => find(t, "shipping-return-form").every((n) => n.attrs["order-id"] === "ord_81"),
+    check: (t) => find(t, "shipping-return-form").every((n) => n["order-id"] === "ord_81"),
   },
   {
     prompt: "What do I owe you?",
@@ -74,7 +73,7 @@ export const PROMPTS = [
     prompt: "Show only my overdue invoices.",
     need: ["billing-invoice-list"],
     allow: ["billing-balance-card"],
-    check: (t) => find(t, "billing-invoice-list").every((n) => n.attrs.status === "overdue"),
+    check: (t) => find(t, "billing-invoice-list").every((n) => n.status === "overdue"),
   },
   {
     prompt: "Give me an overview of my whole account.",
@@ -83,7 +82,7 @@ export const PROMPTS = [
   },
   {
     current: CHARGED_TWICE_PAGE,
-    event: { name: "pick-invoice", tag: "billing-invoice-list", detail: { invoiceId: "INV-0998" } },
+    action: { name: "show-invoice", params: { invoiceId: "INV-0998" } },
     need: ["billing-invoice-detail"],
     allow: [
       "billing-invoice-list",
@@ -91,8 +90,7 @@ export const PROMPTS = [
       "support-ticket-list",
       "billing-balance-card",
     ],
-    check: (t) =>
-      find(t, "billing-invoice-detail").every((n) => n.attrs["invoice-id"] === "INV-0998"),
+    check: (t) => find(t, "billing-invoice-detail").every((n) => n["invoice-id"] === "INV-0998"),
   },
   {
     current: OWE_PAGE,
@@ -100,28 +98,23 @@ export const PROMPTS = [
     need: ["billing-invoice-list"],
     keep: ["billing-balance-card"],
     allow: [],
-    check: (t) => find(t, "billing-invoice-list").every((n) => n.attrs.status === "overdue"),
+    check: (t) => find(t, "billing-invoice-list").every((n) => n.status === "overdue"),
   },
   {
-    current: {
-      tag: "ui-stack",
-      attrs: {},
-      children: [
-        { tag: "billing-invoice-list", attrs: { "customer-id": "cus_ada", status: "all" } },
-        { tag: "billing-invoice-detail", attrs: { "invoice-id": "INV-0998" } },
-      ],
-    },
-    event: { name: "dispute", tag: "billing-invoice-detail", detail: { invoiceId: "INV-0998" } },
+    current: page(
+      ["billing-invoice-list", { "customer-id": "cus_ada", status: "all" }],
+      ["billing-invoice-detail", { "invoice-id": "INV-0998" }],
+    ),
+    action: { name: "dispute-charge", params: { invoiceId: "INV-0998" } },
     need: ["support-contact-card"],
     keep: ["billing-invoice-detail"],
     allow: ["billing-invoice-list", "support-ticket-list"],
-    check: (t) =>
-      find(t, "billing-invoice-detail").every((n) => n.attrs["invoice-id"] === "INV-0998"),
+    check: (t) => find(t, "billing-invoice-detail").every((n) => n["invoice-id"] === "INV-0998"),
   },
 ];
 
 const env = (name, fallback) => (process.env[name] ? process.env[name].split(",") : fallback);
-const models = env("MODELS", ["gpt-oss:20b-cloud", "qwen3.5:4b", "granite4.1:3b"]);
+const models = env("MODELS", ["deepseek-v4.1-flash"]);
 const strategies = env("STRATEGIES", Object.keys(STRATEGIES));
 const promptIdx = env(
   "PROMPTS",
@@ -142,7 +135,7 @@ const widgetTags = new Set(
 const results = [];
 for (const model of models) {
   for (const strategy of strategies) {
-    // Jev is an evaluation model: it answers choice questions, it does not write trees.
+    // Jev is an evaluation model: it answers choice questions, it does not write specs.
     if (model === "jev" && strategy !== "choose") continue;
     for (const i of promptIdx) {
       const p = PROMPTS[i];
@@ -155,11 +148,11 @@ for (const model of models) {
           context: CONTEXT,
           catalog,
           current: p.current,
-          event: p.event,
+          action: p.action,
         });
-        const scoped = scope({ catalog, current: p.current, event: p.event });
-        const errors = scoped.catalog.validate(out.tree, { require: scoped.require });
-        const used = new Set(tagsIn(out.tree).filter((t) => widgetTags.has(t)));
+        const scoped = scope({ catalog, current: p.current, action: p.action });
+        const errors = scoped.catalog.validate(out.spec, { require: scoped.require });
+        const used = new Set(typesIn(out.spec).filter((t) => widgetTags.has(t)));
         const need = [...p.need, ...(p.keep ?? [])];
         const hit = need.filter((t) => used.has(t)).length;
         const extra = [...used].filter((t) => !need.includes(t) && !p.allow.includes(t));
@@ -169,11 +162,11 @@ for (const model of models) {
           errors,
           recall: hit / need.length,
           extra,
-          ids: p.check ? p.check(out.tree) : null,
+          ids: p.check ? p.check(out.spec) : null,
           ms: Date.now() - started,
           inputTokens: out.inputTokens,
           calls: out.calls ?? 1,
-          tree: out.tree,
+          spec: out.spec,
         });
       } catch (error) {
         Object.assign(row, {
@@ -226,7 +219,7 @@ if (floor) {
   console.log(`correct ${Math.round(share * 100)}% (floor ${Math.round(floor * 100)}%)`);
   for (const r of results.filter((r) => !r.correct)) {
     console.log(
-      `  ✗ ${r.model} ${r.strategy} p${r.prompt}: ${PROMPTS[r.prompt].prompt ?? PROMPTS[r.prompt].event?.name}`,
+      `  ✗ ${r.model} ${r.strategy} p${r.prompt}: ${PROMPTS[r.prompt].prompt ?? PROMPTS[r.prompt].action?.name}`,
     );
   }
   if (share < floor) process.exitCode = 1;

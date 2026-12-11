@@ -133,29 +133,6 @@ test("mountly-mcp create scaffolds react app that builds and verifies", async ()
   }
 });
 
-test("mountly-mcp create scaffolds vue and svelte entries", () => {
-  const root = mkdtempSync(join(tmpdir(), "mountly-mcp-create-fw-"));
-  try {
-    for (const framework of ["vue", "svelte"] as const) {
-      const appDir = join(root, framework);
-      run(
-        `node ${JSON.stringify(CLI)} create ${framework}-app --framework ${framework} --dir ${JSON.stringify(appDir)}`,
-        root,
-      );
-      expect(existsSync(join(appDir, "package.json"))).toBe(true);
-      expect(existsSync(join(appDir, "src/view.ts"))).toBe(true);
-      expect(existsSync(join(appDir, "server.mjs"))).toBe(true);
-      const pkg = JSON.parse(readFileSync(join(appDir, "package.json"), "utf8")) as {
-        dependencies: Record<string, string>;
-      };
-      if (framework === "vue") expect(pkg.dependencies["mountly-vue"]).toBeTruthy();
-      if (framework === "svelte") expect(pkg.dependencies["mountly-svelte"]).toBeTruthy();
-    }
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
 test("mountly-mcp create scaffolds a vanilla app that needs no framework at all", () => {
   const root = mkdtempSync(join(tmpdir(), "mountly-mcp-create-vanilla-"));
   const appDir = join(root, "vanilla-app");
@@ -207,7 +184,7 @@ test("scaffolds pin the mountly-mcp that generated them, not a hardcoded version
 
   const root = mkdtempSync(join(tmpdir(), "mountly-mcp-create-pin-"));
   try {
-    for (const framework of ["react", "vue", "svelte", "vanilla"] as const) {
+    for (const framework of ["react", "vanilla"] as const) {
       const appDir = join(root, framework);
       run(
         `node ${JSON.stringify(CLI)} create ${framework}-app --framework ${framework} --dir ${JSON.stringify(appDir)}`,

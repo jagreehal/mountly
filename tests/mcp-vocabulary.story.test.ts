@@ -48,7 +48,7 @@ describe("MCP vocabulary lockstep", () => {
 
   it("CLI help lists vanilla and doctor/add", () => {
     const cli = readFileSync(CLI, "utf8");
-    expect(cli).toContain("react | vue | svelte | vanilla");
+    expect(cli).toContain("react | vanilla");
     expect(cli).toContain("mountly-mcp doctor");
     expect(cli).toContain("mountly-mcp add");
   });
@@ -69,7 +69,7 @@ describe("MCP vocabulary lockstep", () => {
     }
 
     const readmes = walk(TEMPLATES, "README.md.tmpl");
-    expect(readmes.length).toBe(4);
+    expect(readmes.length).toBe(2);
     for (const file of readmes) {
       const text = readFileSync(file, "utf8");
       expect(text).toContain("pnpm dev");

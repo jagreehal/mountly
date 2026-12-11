@@ -260,8 +260,9 @@ function manifest(elements: BuiltElement[]): string {
         const cemType = (spec: PropSpec) => ({
           text: docs.props[spec.name]?.type ?? TS_TYPE[spec.kind] ?? "unknown",
         });
-        // `schema` is not part of the Custom Elements Manifest standard; tools
-        // that do not know it ignore it, and a model catalog validates with it.
+        // `schema` and `required` are not part of the Custom Elements Manifest
+        // standard; tools that do not know them ignore them, and a catalog
+        // validates with them.
         const described = (spec: PropSpec) => {
           const { description, schema } = docs.props[spec.name] ?? {};
           return { ...(description ? { description } : {}), ...(schema ? { schema } : {}) };
@@ -292,6 +293,10 @@ function manifest(elements: BuiltElement[]): string {
                   fieldName: spec.name,
                   type: cemType(spec),
                   ...described(spec),
+                  // An absent boolean attribute already means `false`.
+                  ...(docs.props[spec.name]?.required && spec.kind !== "boolean"
+                    ? { required: true }
+                    : {}),
                 })),
               events: props
                 .filter((spec) => spec.kind === "event")

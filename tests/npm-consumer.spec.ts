@@ -177,7 +177,7 @@ test("packed npm packages install into a clean Vite consumer and render all adap
           return React.createElement(
             "section",
             { "data-testid": "react-card", className: "consumer-card" },
-            \`React 18 card: \${props.name}\`,
+            \`React card: \${props.name}\`,
           );
         }
 
@@ -268,7 +268,7 @@ test("packed npm packages install into a clean Vite consumer and render all adap
     ).toContain('"name": "mountly"');
     expect(
       readFileSync(join(consumerDir, "node_modules", "mountly-react", "package.json"), "utf8"),
-    ).toContain('"react": "^18 || ^19"');
+    ).toContain('"react": "^19"');
 
     const port = 5317 + Math.floor(Math.random() * 1000);
     server = await startVite(consumerDir, port);
@@ -278,7 +278,7 @@ test("packed npm packages install into a clean Vite consumer and render all adap
         async () => {
           const text = await renderedText(page);
           return {
-            react: text.includes("React 18 card: Ada"),
+            react: text.includes("React card: Ada"),
             vue: text.includes("Vue card: Lin"),
             svelte: text.includes("Svelte card: Mae"),
           };

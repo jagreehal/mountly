@@ -74,7 +74,7 @@ await registerMcpApps(server, {
 
 ```ts
 const result = useToolResult<{ structuredContent?: MyData }>();
-const data = result?.structuredContent; // React; Vue: result.value?.structuredContent
+const data = result?.structuredContent;
 ```
 
 App-initiated calls: `useMcpApp().callServerTool({ name, arguments })`.

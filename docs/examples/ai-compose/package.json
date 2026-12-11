@@ -6,12 +6,15 @@
     "build": "for t in billing shipping support cases; do vp build --config teams/$t/vite.config.ts || exit 1; done",
     "lab": "node lab/run.mjs",
     "serve": "node host/serve.mjs",
-    "check:descriptions": "pnpm build && MODELS=${MODELS:-qwen3.5:4b} STRATEGIES=shortlist MIN_CORRECT=${MIN_CORRECT:-0.85} node lab/run.mjs",
+    "validate": "node pages/validate.mjs",
+    "check:descriptions": "pnpm build && STRATEGIES=constrained,shortlist MIN_CORRECT=${MIN_CORRECT:-0.85} node lab/run.mjs",
     "mcp:preview": "node mcp/preview.mjs",
-    "mcp:stdio": "node mcp/stdio.mjs"
+    "mcp:stdio": "node mcp/stdio.mjs",
+    "mcp:http": "node mcp/http.mjs",
+    "mcp:check": "node mcp/check.mjs"
   },
   "dependencies": {
-    "@json-render/core": "0.20.0",
+    "@json-render/core": "0.24.0",
     "@modelcontextprotocol/ext-apps": "^1.7.5",
     "@modelcontextprotocol/sdk": "^1.30.0",
     "mountly": "workspace:*",
@@ -19,8 +22,7 @@
     "mountly-mcp": "workspace:*",
     "mountly-react": "workspace:*",
     "react": "^19.2.8",
-    "react-dom": "^19.2.8",
-    "zod": "^4.4.3"
+    "react-dom": "^19.2.8"
   },
   "devDependencies": {
     "@ai-sdk/typesafe-ai": "3.0.4",
@@ -29,7 +31,6 @@
     "ai": "7.0.103",
     "esbuild": "^0.28.2",
     "mountly-vite-plugin": "workspace:*",
-    "parse5": "8",
     "typescript": "^7.0.2"
   }
 }

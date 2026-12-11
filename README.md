@@ -32,7 +32,7 @@ click, viewport entry, or idle time, so the page ships a shell first. Take this
 path when several widgets share one framework instance.
 → [Quick start](#quick-start-60-seconds)
 
-**Building an MCP server?** Turn a React, Vue or Svelte component into an
+**Building an MCP server?** Turn a React component into an
 MCP Apps (SEP-1865) view that renders inside Claude and ChatGPT.
 
 ```bash
@@ -93,17 +93,17 @@ Before mountly:                    After mountly:
 
 ## Packages
 
-| Package                                                          | Purpose                                                                                                                                                    |
-| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`mountly`](https://npmjs.com/package/mountly)                   | Core runtime, on-demand loader, lifecycle, custom element, CLI                                                                                             |
-| [`mountly-react`](https://npmjs.com/package/mountly-react)       | React adapter, `createWidget(Component, { styles })`                                                                                                       |
-| [`mountly-vue`](https://npmjs.com/package/mountly-vue)           | Vue adapter, `createWidget(Component, { styles })`                                                                                                         |
-| [`mountly-svelte`](https://npmjs.com/package/mountly-svelte)     | Svelte adapter, `createWidget(Component, { styles })`                                                                                                      |
-| [`mountly-tailwind`](https://npmjs.com/package/mountly-tailwind) | Tailwind v4 design preset (opt-in)                                                                                                                         |
-| [`mountly-vite-plugin`](packages/mountly-vite-plugin)            | Vite lib build plugin, dual `index.js` / `peer.js` widget output                                                                                           |
-| [`mountly-manifest`](packages/mountly-manifest)                  | Vertical registry schema, import map + host helpers                                                                                                        |
-| [`mountly-compose`](packages/mountly-compose)                    | Let a model compose pages from many teams' custom elements: catalog from `custom-elements.json`, validation, edit turns, host actions, lazy rendering      |
-| [`mountly-mcp`](packages/mcp-apps/README.md)                     | **MCP Apps (SEP-1865)**: build views from React, Vue or Svelte components. Subpaths: `./react`, `./vue`, `./svelte`, `./vite`, `./server`, `./json-render` |
+| Package                                                          | Purpose                                                                                                                                                                      |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`mountly`](https://npmjs.com/package/mountly)                   | Core runtime, on-demand loader, lifecycle, custom element, CLI                                                                                                               |
+| [`mountly-react`](https://npmjs.com/package/mountly-react)       | React adapter, `createWidget(Component, { styles })`                                                                                                                         |
+| [`mountly-vue`](https://npmjs.com/package/mountly-vue)           | Vue adapter, `createWidget(Component, { styles })`                                                                                                                           |
+| [`mountly-svelte`](https://npmjs.com/package/mountly-svelte)     | Svelte adapter, `createWidget(Component, { styles })`                                                                                                                        |
+| [`mountly-tailwind`](https://npmjs.com/package/mountly-tailwind) | Tailwind v4 design preset (opt-in)                                                                                                                                           |
+| [`mountly-vite-plugin`](packages/mountly-vite-plugin)            | Vite lib build plugin, dual `index.js` / `peer.js` widget output                                                                                                             |
+| [`mountly-manifest`](packages/mountly-manifest)                  | Vertical registry schema, import map + host helpers                                                                                                                          |
+| [`mountly-compose`](packages/mountly-compose)                    | Many teams' custom elements as a [json-render](https://github.com/vercel-labs/json-render) catalog, read from `custom-elements.json`. Write the page or let a model write it |
+| [`mountly-mcp`](packages/mcp-apps/README.md)                     | **MCP Apps (SEP-1865)**: build views from React components. Subpaths: `./react`, `./vite`, `./server`, `./json-render`                                                       |
 
 ## Build with Agent Skills
 
@@ -140,8 +140,8 @@ MCP server render interactive UI inside Claude, ChatGPT and other hosts. Mountly
 the same path:
 
 ```ts
-import { createMcpView } from "mountly-mcp/vue";
-import Dashboard from "./Dashboard.vue";
+import { createMcpView } from "mountly-mcp/react";
+import { Dashboard } from "./Dashboard";
 
 createMcpView(Dashboard);
 ```

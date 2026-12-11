@@ -21,7 +21,7 @@ commands `create` / `add` / `build` / `dev` / `verify` / `doctor`.
 ## Preferred path (always try first)
 
 ```bash
-npx mountly-mcp create my-app --framework react   # or vue | svelte | vanilla
+npx mountly-mcp create my-app --framework react   # or vanilla
 cd my-app
 pnpm install
 pnpm dev

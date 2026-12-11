@@ -1,90 +1,77 @@
 ---
 title: MCP Apps quick start
-description: Build a Vue, React, or Svelte View and register it on an application-owned MCP server.
+description: Build a React View and register it on an application-owned MCP server.
 ---
 
 Scaffold when you can:
 
 ```bash
-npx mountly-mcp create my-app --framework vue
+npx mountly-mcp create my-app --framework react
 cd my-app && pnpm install && pnpm dev
 ```
 
-`--framework`: `react` | `vue` | `svelte` | `vanilla`. Vanilla has no framework
-runtime. Call `publishMcpView` with `mount` / `update` / `unmount`.
+`--framework`: `react` | `vanilla`. Vanilla has no framework runtime. Call `publishMcpView` with `mount` / `update` / `unmount`.
 
 Or install [Agent Skills](/mountly/mcp-apps/agent-skills/) and ask an agent to create
 the App. The steps below match what the scaffold emits.
 
-This walkthrough uses Vue. Swap `/vue` and the Vite plugin for React or Svelte.
-Artifact and server APIs stay the same.
-
 ```bash
-# React (default)
 npm install mountly-mcp react react-dom @modelcontextprotocol/sdk
 npm install -D vite @vitejs/plugin-react
-
-# Vue (this page)
-npm install mountly-mcp mountly-vue @modelcontextprotocol/sdk
-npm install -D vite @vitejs/plugin-vue
 ```
 
 ## 1. Publish the View
 
 ```ts
 // src/quote-view.ts
-import { createMcpView } from "mountly-mcp/vue";
-import QuoteCard from "./QuoteCard.vue";
+import { createMcpView } from "mountly-mcp/react";
+import { QuoteCard } from "./QuoteCard";
 
 createMcpView(QuoteCard);
 ```
 
 Read tool data without changing the component's public props:
 
-```vue
-<script setup lang="ts">
-import { useHostContext, useToolResult } from "mountly-mcp/vue";
+```tsx
+// src/QuoteCard.tsx
+import { useHostContext, useToolResult } from "mountly-mcp/react";
 
-const result = useToolResult<{
+interface Result {
   structuredContent?: { total: number; currency: string };
-}>();
-const host = useHostContext();
-</script>
-
-<template>
-  <section :data-theme="host?.theme">
-    <h1>Total due</h1>
-    <p>
-      {{ result?.structuredContent?.total }}
-      {{ result?.structuredContent?.currency }}
-    </p>
-  </section>
-</template>
-
-<style>
-section {
-  background: var(--color-background-primary, #fff);
-  color: var(--color-text-primary, #171717);
-  font-family: var(--font-sans, system-ui, sans-serif);
 }
-</style>
-```
 
-Vue composables return computed refs. React has matching hooks. Svelte gets
-`mcp`, `toolInput`, `toolInputPartial`, `toolResult`, and `hostContext` as
-props.
+export function QuoteCard() {
+  const quote = useToolResult<Result>()?.structuredContent;
+  const host = useHostContext();
+  return (
+    <section
+      data-theme={host?.theme}
+      style={{
+        background: "var(--color-background-primary, #fff)",
+        color: "var(--color-text-primary, #171717)",
+        fontFamily: "var(--font-sans, system-ui, sans-serif)",
+      }}
+    >
+      <h1>Total due</h1>
+      <p>
+        {quote?.total} {quote?.currency}
+      </p>
+    </section>
+  );
+}
+```
 
 ## 2. Vite config
 
 ```ts
 // vite.config.ts
-import vue from "@vitejs/plugin-vue";
+import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { mountlyMcpViews } from "mountly-mcp/vite";
 
 export default defineConfig({
   plugins: [
-    vue(),
+    react(),
     mountlyMcpViews({
       apps: [
         {

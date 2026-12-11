@@ -69,6 +69,7 @@ jobs:
         run: |
           pnpm --filter multi-vertical-host-example run validate
           pnpm --filter platform-embed-host-example run doctor
+          pnpm --filter ai-compose-example run validate
 
       - name: Type check
         run: pnpm typecheck

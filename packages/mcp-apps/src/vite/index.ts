@@ -107,13 +107,7 @@ function stringValue(node: Node | undefined): string | undefined {
  * The edits for every worker call in one script. Parsed, not pattern-matched:
  * the same characters in a comment or a string are not a call.
  */
-function workerEdits(
-  script: string,
-  lang: "js" | "jsx" | "ts" | "tsx",
-  offset: number,
-  imports: string[],
-  count: { n: number },
-): Edit[] {
+function workerEdits(script: string, lang: "js" | "jsx" | "ts" | "tsx", imports: string[]): Edit[] {
   const edits: Edit[] = [];
   const walk = (node: unknown): void => {
     if (Array.isArray(node)) return node.forEach(walk);
@@ -129,7 +123,7 @@ function workerEdits(
           ? stringValue(url.arguments?.[0])
           : undefined;
       if (path !== undefined && isImportMetaUrl(url.arguments?.[1])) {
-        const id = `__mountlyMcpWorker${count.n++}`;
+        const id = `__mountlyMcpWorker${imports.length}`;
         const query = n.callee.name === "SharedWorker" ? "sharedworker" : "worker";
         imports.push(`import ${id} from ${JSON.stringify(`${path}?${query}&inline`)};`);
         // The wrapper takes the options object (it reads `name`) as its only
@@ -138,7 +132,7 @@ function workerEdits(
         const text = options ? `new ${id}(` : `new ${id}()`;
         // Keep the span's line breaks, so every later line keeps its number.
         const breaks = script.slice(n.start, end).split("\n").length - 1;
-        edits.push([offset + n.start, offset + end, text + "\n".repeat(breaks)]);
+        edits.push([n.start, end, text + "\n".repeat(breaks)]);
       }
     }
     for (const key in n) walk(n[key]);
@@ -147,36 +141,19 @@ function workerEdits(
   return edits;
 }
 
-function langOf(file: string, attributes = ""): "js" | "jsx" | "ts" | "tsx" {
-  const lang =
-    /\blang\s*=\s*["']?(tsx|ts|jsx|js)\b/.exec(attributes)?.[1] ??
-    /\.([cm]?[jt]sx?)$/.exec(file)?.[1];
+function langOf(file: string): "js" | "jsx" | "ts" | "tsx" {
+  const lang = /\.([cm]?[jt]sx?)$/.exec(file)?.[1];
   if (lang === "tsx" || lang === "jsx") return lang;
   return lang && /ts$/.test(lang) ? "ts" : "js";
 }
 
-/**
- * Rewrite a module's worker calls. In a `.vue` or `.svelte` file each
- * `<script>` is parsed on its own, and its imports go inside that block —
- * anything outside it is not script, and the compiler drops it.
- */
+/** Rewrite a module's worker calls. */
 export function inlineWorkers(code: string, file = "view.ts"): string | null {
   if (!code.includes("import.meta")) return null;
-  const edits: Edit[] = [];
-  const count = { n: 0 };
+  const imports: string[] = [];
+  let edits: Edit[];
   try {
-    if (/\.(vue|svelte)$/.test(file)) {
-      for (const block of code.matchAll(/(<script\b([^>]*)>)([\s\S]*?)<\/script>/g)) {
-        const start = (block.index ?? 0) + (block[1]?.length ?? 0);
-        const imports: string[] = [];
-        edits.push(...workerEdits(block[3] ?? "", langOf(file, block[2]), start, imports, count));
-        if (imports.length) edits.push([start, start, imports.join("")]);
-      }
-    } else {
-      const imports: string[] = [];
-      edits.push(...workerEdits(code, langOf(file), 0, imports, count));
-      if (imports.length) edits.push([0, 0, imports.join("")]);
-    }
+    edits = workerEdits(code, langOf(file), imports);
   } catch {
     // Unparseable here means some later plugin owns this syntax; leave it to Vite.
     return null;
@@ -187,7 +164,7 @@ export function inlineWorkers(code: string, file = "view.ts"): string | null {
   for (const [start, end, text] of edits.sort((a, b) => b[0] - a[0] || b[1] - a[1])) {
     out = out.slice(0, start) + text + out.slice(end);
   }
-  return out;
+  return imports.join("") + out;
 }
 
 /**
@@ -280,7 +257,7 @@ export function mountlyMcpViews(options: MountlyMcpViteOptions): Plugin {
         ...(config.worker?.format ? {} : { worker: { format: "iife" as const } }),
         // Vite's lib mode leaves `process.env.NODE_ENV` for a consuming bundler
         // to replace. There isn't one — the bundle is inlined into HTML and run
-        // in a sandboxed iframe, where `process` is undefined and React and Vue
+        // in a sandboxed iframe, where `process` is undefined and React
         // throw on their first environment check.
         define: { "process.env.NODE_ENV": JSON.stringify(env.mode) },
         // Legacy `vite build` builds one environment. Preserve that zero-config
@@ -317,8 +294,8 @@ export function mountlyMcpViews(options: MountlyMcpViteOptions): Plugin {
             environment.name,
             {
               // A custom environment defaults to a server consumer, which
-              // externalizes node_modules — React and Vue would become bare
-              // globals and the view would die on `vue is not defined`. A
+              // externalizes node_modules — React would become a bare
+              // global and the view would die on `React is not defined`. A
               // `ui://` resource has no import graph at runtime, so everything
               // must be bundled in.
               consumer: "client" as const,

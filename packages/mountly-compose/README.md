@@ -1,7 +1,11 @@
 # mountly-compose
 
-A model composes one page from many teams' widgets, using what their builds
-already publish.
+Many teams' widgets as one [json-render](https://github.com/vercel-labs/json-render)
+catalog. Write the page yourself or let a model write it.
+
+json-render owns the spec, state, actions and rendering. `mountly-compose`
+supplies the components. It reads the files each team's build publishes, and
+loads a team's code the first time one of its widgets appears.
 
 Each team builds its components as custom elements with `defineElementsConfig`
 from `mountly-vite-plugin`. The build emits `embed.js` and
@@ -21,63 +25,128 @@ own JSDoc and TypeScript. The host lists those two URLs per team in a registry:
 ```
 
 ```bash
-pnpm add mountly-compose
+pnpm add mountly-compose react react-dom   # React 19
 ```
 
-## One catalog, every step
+## Render a page
 
 ```ts
-import { loadCatalog, render } from "mountly-compose";
+import { loadCatalog } from "mountly-compose";
+import { mountPage } from "mountly-compose/react";
 
 const catalog = await loadCatalog("https://cdn.acme.com/registry.json");
+const spec = {
+  root: "page",
+  elements: {
+    page: { type: "ui-stack", props: {}, children: ["invoices"] },
+    invoices: {
+      type: "billing-invoice-list",
+      props: { "customer-id": { $state: "/customerId" } },
+      children: [],
+    },
+  },
+};
+const errors = catalog.validate(spec); // unknown widgets, missing or invalid props
+const page = mountPage(spec, document.querySelector("main")!, catalog, {
+  state: { customerId: "cus_1" },
+});
+page.update(nextSpec); // elements under the same key and type stay mounted
+```
 
-// Server: ask any model. The schema is for providers with constrained decoding.
+`mountPage` throws on a spec that fails `validate`. In a React app, use
+`createPage(catalog)`, which returns a
+json-render renderer for the catalog.
+
+Without a bundler, map `mountly-compose` to `dist/browser.js`. It holds
+everything above plus json-render and zod (about 92 KB gzipped) and leaves React
+to the import map, where the teams' embeds share it.
+
+| Entry                     | Contents                                                     |
+| ------------------------- | ------------------------------------------------------------ |
+| `mountly-compose`         | `loadCatalog`, `createCatalog`, `componentDefinitions`       |
+| `mountly-compose/react`   | `mountPage`, `createPage`, `elementRenderers`, `connectView` |
+| `mountly-compose/browser` | Both, in one file                                            |
+
+## Use it with the rest of json-render
+
+`catalog.jsonRender` is a json-render catalog. Pass it to any json-render API that takes
+one. To put teams' widgets next to other json-render components, spread both
+halves into your own catalog and renderer:
+
+```ts
+const mine = defineCatalog(schema, {
+  components: { Card: cardDefinition, ...componentDefinitions(catalog.elements) },
+  actions: {},
+});
+const Page = createRenderer(mine, { Card, ...elementRenderers(catalog) });
+```
+
+## Connect widgets
+
+Widgets fire DOM events. Bind one with `on`, and read its detail from
+`/event`. This shows an invoice when the user picks it in the list, with no host
+code:
+
+```json
+{
+  "invoices": {
+    "type": "billing-invoice-list",
+    "props": { "customer-id": { "$state": "/customerId" } },
+    "on": {
+      "pick-invoice": {
+        "action": "setState",
+        "params": { "statePath": "/invoiceId", "value": { "$state": "/event/invoiceId" } }
+      }
+    },
+    "children": []
+  },
+  "invoice": {
+    "type": "billing-invoice-detail",
+    "props": { "invoice-id": { "$state": "/invoiceId" } },
+    "visible": { "$state": "/invoiceId" },
+    "children": []
+  }
+}
+```
+
+## Let a model write it
+
+```ts
 const reply = await model({
   system: catalog.prompt(),
   user: catalog.turn({ request: "Where's my parcel?", context: "Customer cus_1. Orders: ord_77." }),
   format: catalog.jsonSchema(),
 });
-
-// Page: validate, create elements, load each team's code on first use.
-render(JSON.parse(reply), document.querySelector("main")!, catalog);
 ```
 
-| Method                 | What it gives you                                                    |
-| ---------------------- | -------------------------------------------------------------------- |
-| `catalog.prompt()`     | System prompt: rules, tags, attributes, types, descriptions, actions |
-| `catalog.jsonSchema()` | JSON Schema of a valid tree, with each prop's schema                 |
-| `catalog.validate(t)`  | Every reason a tree may not render; `{ require }` adds missing ones  |
-| `catalog.repair(t)`    | The tree without its invalid parts, and a list of what it removed    |
-| `catalog.menu()`       | One line per widget, for a first pass that picks what to use         |
-| `catalog.narrow(tags)` | Host layout plus those tags, for the second pass                     |
-| `catalog.turn({…})`    | The next user message, with the current page and any action          |
-| `catalog.action(e)`    | The host action a widget event takes, with its declared params       |
-| `catalog.forAction(a)` | The catalog for answering that action                                |
-| `catalog.triggers()`   | The event names a host listens for                                   |
-| `render(t, el, c)`     | The tree on the page, changing only what differs                     |
-| `parsePartialTree(s)`  | The tree so far, from a reply still streaming in                     |
-| `connectView(app, el)` | A composed page inside an MCP Apps view                              |
+`prompt()` and `jsonSchema()` cover literal props, which keeps them short. For
+state, repeat and visibility, use the longer `catalog.jsonRender.prompt()`.
 
-## Edit the page
+| Method                       | What it gives you                                            |
+| ---------------------------- | ------------------------------------------------------------ |
+| `catalog.prompt()`           | Rules, components, props, types, descriptions and actions    |
+| `catalog.jsonSchema()`       | JSON Schema of a spec, for constrained decoding              |
+| `catalog.validate(spec)`     | What stops it rendering; `{ require }` adds missing widgets  |
+| `catalog.turn({…})`          | The next user message, with the current page and any action  |
+| `catalog.menu()`             | One line per widget, for a first pass that picks what to use |
+| `catalog.narrow(tags)`       | Host layout plus those tags, for the second pass             |
+| `catalog.forAction(a, spec)` | The catalog for answering an action                          |
 
-Pass the page on screen as `current`. The model changes what the turn calls for
-and keeps the rest:
+Pass `page.spec()` as `current` so the model edits the page on screen. It holds
+the page's live state and leaves out the `state` you supplied to `mountPage`. With
+dozens of widgets, show the model `menu()` first and compose from `narrow(picked)`.
 
-```ts
-const user = catalog.turn({ current, request: "Only the overdue ones, please." });
-```
+## Actions the agent answers
 
-## Actions
-
-Teams publish events, and the host decides what each one means. Name an action
-for each event the agent answers, with the detail keys it may see and the
-widgets the next page must include:
+The host names what a widget event means, the detail keys that pass through, and
+the widgets the next page must show:
 
 ```ts
 const catalog = await loadCatalog(registryUrl, {
   actions: {
     "show-invoice": {
       description: "Show that invoice in full next to the list.",
+      label: "Show invoice {invoiceId}",
       on: ["billing-invoice-list:pick-invoice"],
       params: ["invoiceId"],
       show: ["billing-invoice-detail"],
@@ -85,124 +154,67 @@ const catalog = await loadCatalog(registryUrl, {
   },
 });
 
-for (const name of catalog.triggers()) {
-  main.addEventListener(name, (e) => {
-    const event = { name, tag: e.target.tagName.toLowerCase(), detail: e.detail };
-    const action = catalog.action(event);
-    if (!action) return;
+const page = mountPage(spec, main, catalog, {
+  onAction(name, params) {
+    const action = { name, params };
+    const current = page.spec();
     const scope = catalog.forAction(action, current);
-    // Ask with scope.prompt(), scope.jsonSchema() and catalog.turn({ current, event }),
-    // then check with scope.validate(tree, { require: action.show }).
-  });
-}
+    // Ask with scope.prompt(), scope.jsonSchema() and catalog.turn({ current, action }),
+    // then check with scope.validate(next, { require: catalog.actions[name].show }).
+  },
+});
 ```
 
-`forAction` keeps the widgets the action shows, the widgets on the page and the
-host's containers. It includes the host's text element (`ui-note`) when the
-action lists it, which leaves reporting outcomes to the host. The catalog throws
-on an action that names an unknown tag or event.
+`forAction` leaves out the host's text element (`ui-note`) unless the action
+shows it, so your host reports outcomes.
 
-## Prop schemas
+An MCP host shows each action in the chat as the user's message. `label` sets the
+wording, such as "Show invoice INV-0998 (page c4e786)". The page id tells the agent
+which page the user clicked in.
 
-The embed build turns each prop's TypeScript type into a JSON Schema, and JSDoc
-tags add constraints: `/** How many. @minimum 1 @maximum 20 */ limit?: number`.
-`validate` checks bounds, lengths, patterns, nested objects, arrays and required
-keys, and `jsonSchema()` hands the same schema to constrained decoding.
-`validate` reads HTML text values (`limit="5"`) the way the element reads them.
-Objects and arrays render as JSON attributes, which the element parses.
+### Actions the page answers
 
-## Repair
-
-`repair` removes invented tags, stray attributes, out-of-range values and
-children of leaf elements, and lists what it removed. When the rest validates,
-you skip a model call. Ask the model again when a required widget is missing.
-
-## Containers
-
-A component with `@slot` tags in its JSDoc holds other teams' widgets:
-
-```tsx
-/**
- * A titled panel grouping the widgets that explain one problem.
- * @slot - The widgets that explain it.
- * @slot actions - What the user can do next.
- */
-export default function CasePanel({ heading }: { heading: string }) { … }
-```
-
-A child names the slot it fills (`"slot": "actions"`), and a child without one
-goes in the default slot. Slots project through shadow DOM, so build that team
-with `shadow: true`. The build warns when you don't.
-
-## Streaming
-
-`parsePartialTree(text)` reads a reply as it arrives. A leaf appears once it is
-complete and a container once its children begin, so each element renders with
-its final attributes:
+Add `inPage: true` for a click that needs no decision, such as opening an invoice:
 
 ```ts
-for await (const chunk of stream) {
-  text += chunk;
-  const partial = catalog.repair(parsePartialTree(text)).tree;
-  if (partial) render(partial, main, catalog);
-}
+"show-invoice": {
+  description: "Show that invoice in full next to the list.",
+  on: ["billing-invoice-list:pick-invoice"],
+  params: ["invoiceId"],
+  show: ["billing-invoice-detail"],
+  inPage: true,
+},
 ```
 
-## Rendering again
+`mountPage` adds the `show` widget after the one clicked and fills its attributes
+from `params`: `invoiceId` fills `invoice-id`. The next click updates it.
+`page.spec()` includes it and `page.opened()` lists the actions. `onAction` runs
+instead when the model placed that widget itself, or when the page has no place
+for it.
 
-`render` into the same target keeps an element when the element at the same
-position has the same tag and slot. It updates the kept element's changed
-attributes, and the widget stays mounted. Streaming and edit turns rely on this.
+## Prop schemas and slots
 
-Matching goes by position. There are no keys and no move detection:
+The embed build turns each prop's TypeScript type into a JSON Schema, and JSDoc
+tags add limits: `/** How many. @minimum 1 @maximum 20 */ limit?: number`. A prop
+without `?` is required. Booleans are exempt, because an absent one means
+`false`. So are types the build cannot see into, such as `ReactNode`.
 
-- Appending, removing from the end, and changing attributes keep widgets mounted.
-- Inserting before an element, or reordering, rebuilds every element from that
-  position on, and those widgets remount.
-- A different tag or slot in a position creates a new element.
+A component with `@slot` tags in its JSDoc holds other teams' widgets. The
+default slot is `children`, and named ones go in `slots`:
+`"slots": { "actions": ["contact"] }`. Build that team with `shadow: true`.
 
-Models edit by appending and changing attributes most of the time. Expect moved
-widgets to reload when a turn reorders the page.
+## Layout
+
+The host owns `ui-stack`, `ui-grid` and `ui-note` and styles them with the page's
+CSS. Pass your own with `loadCatalog(url, { layout })`.
+
+When several teams' widgets share a page, build them with `peer: true` and map
+one React in an import map.
 
 ## In an MCP host
 
 [`mountly-mcp/compose`](../mcp-apps/README.md#compose-from-teams-elements) serves
-the catalog through a `show_page` tool. The agent composes the page and the
-`ui://` view renders it with `connectView`, which also sends a widget action to
-the agent as its next turn:
+the catalog through a `show_page` tool, and its view renders with `connectView`.
 
-```ts
-import { App } from "@modelcontextprotocol/ext-apps";
-import { connectView } from "mountly-compose";
-
-const app = new App({ name: "my-view", version: "1.0.0" });
-connectView(app, document.querySelector("main")!, {
-  request: "Show the updated page with show_page.",
-});
-await app.connect();
-```
-
-## Big catalogs
-
-With dozens of widgets, one prompt pulls in near misses. Show the model
-`catalog.menu()` first and let it pick a handful of tags, then compose with
-`catalog.narrow(picked)`. When editing, include the tags already on the page.
-
-## Safety
-
-`render` refuses a tree that fails `validate`, creates elements one at a time
-without `innerHTML`, and writes attributes as strings and host layout text as
-`textContent`. A model can name only the tags, attributes and values the teams
-published.
-
-The host owns layout (`ui-stack`, `ui-grid`, `ui-note`) and styles it with the
-page's CSS. Pass your own with `loadCatalog(url, { layout })`.
-
-When several teams' widgets share a page, build them with `peer: true` and map
-one React (or Vue, or Svelte) in an import map.
-
-`mountly-compose` has no dependencies. Bring any model client: the catalog
-produces strings, a JSON Schema and a validator.
-
-[`docs/examples/ai-compose`](../../docs/examples/ai-compose) has a working
-host, four teams and a lab that compares composition strategies.
+[`docs/examples/ai-compose`](../../docs/examples/ai-compose) has a working host,
+four teams and a lab that measures composition strategies.

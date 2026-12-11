@@ -1,0 +1,178 @@
+---
+title: Composing pages from many teams
+description: Build one page from widgets that several teams own and deploy. Write the page yourself or let a model write it; both are checked against what the teams publish.
+---
+
+Payments, shipping and support each own a widget. Your account page needs all
+three. With `mountly-compose` the page is a
+[json-render](https://github.com/vercel-labs/json-render) spec that names their
+tags. Each team keeps its own repository, framework and release schedule.
+
+Write that spec yourself, or let a model write it. Both use the same catalog and
+checks, so you can start by hand and add a model later.
+
+```bash
+npm i mountly-compose react react-dom
+```
+
+## What each team publishes
+
+Each team builds its components with
+[`defineElementsConfig`](/mountly/concepts/script-embeds/). The build emits two
+files:
+
+| File                   | What it holds                                                             |
+| ---------------------- | ------------------------------------------------------------------------- |
+| `embed.js`             | The code that defines the team's tags, loaded on first use                |
+| `custom-elements.json` | Each tag's description, attributes, types, required attributes and events |
+
+The build reads the second file from the component's own TypeScript and JSDoc. A prop without `?` is a required attribute.
+
+When the teams share a page, build with `peer: true` and map one copy of the
+framework in the page's import map. Otherwise every team ships its own.
+
+## List the teams
+
+A registry points at those two files per team. Paths resolve against the
+registry's own URL:
+
+```json
+{
+  "teams": [
+    {
+      "id": "billing",
+      "embed": "https://cdn.acme.com/billing/2.1.0/embed.js",
+      "elements": "https://cdn.acme.com/billing/2.1.0/custom-elements.json"
+    }
+  ]
+}
+```
+
+Put the version in the URL. Upgrading a team, or rolling it back, is then a
+change to this file.
+
+## Write the page
+
+```json
+{
+  "root": "page",
+  "elements": {
+    "page": { "type": "ui-stack", "props": {}, "children": ["balance", "invoices"] },
+    "balance": {
+      "type": "billing-balance-card",
+      "props": { "customer-id": { "$state": "/customerId" } },
+      "children": []
+    },
+    "invoices": {
+      "type": "billing-invoice-list",
+      "props": { "customer-id": { "$state": "/customerId" } },
+      "children": []
+    }
+  }
+}
+```
+
+`ui-stack`, `ui-grid` and `ui-note` are layout the host page owns and styles.
+Pass your own with `loadCatalog(url, { layout })`.
+
+`$state` reads a value the host supplies:
+
+```ts
+import { loadCatalog } from "mountly-compose";
+import { mountPage } from "mountly-compose/react";
+
+const catalog = await loadCatalog("https://cdn.acme.com/registry.json");
+mountPage(page, document.querySelector("main")!, catalog, {
+  state: { customerId: session.customerId },
+});
+```
+
+`mountPage` checks the page first and throws if anything is wrong. It loads each
+team's `embed.js` the first time one of its tags appears. On a page without a
+bundler, map `mountly-compose` to its `dist/browser.js`.
+
+## Connect widgets
+
+Widgets fire DOM events, and the page spec says what happens next. Read an
+event's detail from `/event`. This page shows the invoice the user picked:
+
+```json
+{
+  "invoices": {
+    "type": "billing-invoice-list",
+    "props": { "customer-id": { "$state": "/customerId" } },
+    "on": {
+      "pick-invoice": {
+        "action": "setState",
+        "params": { "statePath": "/invoiceId", "value": { "$state": "/event/invoiceId" } }
+      }
+    },
+    "children": []
+  },
+  "invoice": {
+    "type": "billing-invoice-detail",
+    "props": { "invoice-id": { "$state": "/invoiceId" } },
+    "visible": { "$state": "/invoiceId" },
+    "children": []
+  }
+}
+```
+
+When you call `page.update(next)`, an element under the same key and type stays
+mounted and keeps its state.
+
+## Check pages in CI
+
+`validate` lists what would stop a page rendering. Run it over your saved pages
+when you change a page or upgrade a team:
+
+```ts
+const errors = catalog.validate(page);
+// elements/balance/props/customer-id: Invalid input: expected string, received undefined
+```
+
+`validate` catches renamed tags, missing required attributes, unknown attributes
+and out-of-range values. The example's `pages/validate.mjs` also checks `$state`
+paths against the state your host supplies. Each team tests its own widgets'
+behaviour.
+
+## Limit who sees what
+
+`catalog.narrow(tags)` returns a catalog with only those tags, and a page that
+uses any other fails validation. Use it to keep a page or a model to what a
+tenant has. The backend behind each widget still checks permissions.
+
+## Let a model write the page
+
+The same catalog produces the system prompt and a JSON Schema for constrained
+decoding:
+
+```ts
+const reply = await model({
+  system: catalog.prompt(),
+  user: catalog.turn({ request: "Where's my parcel?", context: "Orders: ord_77." }),
+  format: catalog.jsonSchema(),
+});
+```
+
+The model picks from tags the teams published and returns a spec.
+The [package README](https://github.com/jagreehal/mountly/tree/main/packages/mountly-compose)
+covers edit turns, actions, large catalogs, and mixing teams' widgets with other
+json-render components.
+
+To show composed pages inside Claude or ChatGPT, use
+[`mountly-mcp/compose`](https://github.com/jagreehal/mountly/tree/main/packages/mcp-apps#compose-from-teams-elements).
+
+## When not to
+
+- **One team owns the whole page.** Import the components.
+- **The widgets are buttons and inputs.** That is a design system. Compose at
+  the level of something a team owns, such as an invoice list.
+- **You don't trust a team's code.** Its widgets run in your page. Use a
+  [frame](/mountly/concepts/when-to-frame/).
+
+## See it run
+
+The [`ai-compose`](https://github.com/jagreehal/mountly/tree/main/docs/examples/ai-compose)
+example has four teams, a saved page that needs no model, the CI check, and a
+host where a model composes from the same widgets.

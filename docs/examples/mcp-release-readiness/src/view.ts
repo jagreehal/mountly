@@ -1,4 +1,4 @@
-import { createMcpView } from "mountly-mcp/vue";
-import McpReleaseReadiness from "./McpReleaseReadiness.vue";
+import { createMcpView } from "mountly-mcp/react";
+import { McpReleaseReadiness } from "./McpReleaseReadiness";
 
 createMcpView(McpReleaseReadiness);

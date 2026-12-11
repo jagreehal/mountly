@@ -24,7 +24,7 @@ Mountly View build.
 
 ## Steps
 
-1. Extract the React/Vue/Svelte UI into a component that reads data from props or `useToolResult`.
+1. Extract the React UI into a component that reads data from props or `useToolResult`.
 2. Add a Mountly entry that calls `createMcpView(...)`.
 3. Swap Vite config to `mountlyMcpViews`; remove singlefile HTML entry if unused.
 4. Before `server.connect`, call:

@@ -263,6 +263,7 @@ export function runBridge(options: RunBridgeOptions): RunningBridge {
 export { McpViewClient };
 export {
   McpViewRequestError,
+  type McpViewCallOptions,
   type McpViewClientOptions,
   type McpViewEventMap,
 } from "./view-client.js";

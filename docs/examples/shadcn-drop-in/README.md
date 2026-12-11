@@ -31,9 +31,9 @@ Open <http://localhost:5177/docs/examples/shadcn-drop-in/>.
 <script type="importmap">
   {
     "imports": {
-      "react": "https://esm.sh/react@18.3.1",
-      "react/jsx-runtime": "https://esm.sh/react@18.3.1/jsx-runtime",
-      "react-dom/client": "https://esm.sh/react-dom@18.3.1/client",
+      "react": "https://esm.sh/react@19.2.8",
+      "react/jsx-runtime": "https://esm.sh/react@19.2.8/jsx-runtime",
+      "react-dom/client": "https://esm.sh/react-dom@19.2.8/client",
       "mountly": "/packages/mountly/dist/index.js",
       "mountly/elements": "/packages/mountly/dist/elements.js",
       "mountly/attach": "/packages/mountly/dist/attach.js",
