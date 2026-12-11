@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { renderHook } from "@testing-library/react";
+import { renderHook, waitFor } from "@testing-library/react";
 import { story } from "executable-stories-vitest";
 import { createElement, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -52,5 +52,36 @@ describe("useRequestDisplayMode hook (existing)", () => {
 
     story.then("useRequestDisplayMode is exported");
     expect(typeof mod.useRequestDisplayMode).toBe("function");
+  });
+});
+
+describe("useDocumentTheme hook", () => {
+  it("reports the host's theme from the first render on, and follows changes", async ({ task }) => {
+    story.init(task);
+    const { useDocumentTheme, useHostStyles } =
+      await import("../packages/mcp-apps/src/react/hooks");
+    const root = document.documentElement;
+    root.setAttribute("data-theme", "light");
+
+    story.given("a light document in a dark host, whose styles the same component applies");
+    const { result, unmount } = renderHook(
+      () => {
+        useHostStyles();
+        return useDocumentTheme();
+      },
+      { wrapper: wrapper(fakeContext({ hostContext: { theme: "dark" } })) },
+    );
+    expect(result.current).toBe("dark");
+
+    story.then("a later change on the document is picked up too");
+    root.setAttribute("data-theme", "light");
+    await waitFor(() => expect(result.current).toBe("light"));
+    root.removeAttribute("data-theme");
+    root.classList.add("dark");
+    await waitFor(() => expect(result.current).toBe("dark"));
+
+    unmount();
+    root.classList.remove("dark");
+    root.style.removeProperty("color-scheme");
   });
 });

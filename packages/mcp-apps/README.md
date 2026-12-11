@@ -1,7 +1,7 @@
 # mountly-mcp
 
-Build MCP Apps Views from React, Vue, or Svelte. New apps or components you
-already ship.
+Build MCP Apps Views from React components, in a new app or from components
+you ship today.
 
 [MCP Apps](https://github.com/modelcontextprotocol/ext-apps) (SEP-1865) is the
 protocol. Official packages speak the wire. `mountly-mcp` is the View kit:
@@ -19,8 +19,8 @@ import Dashboard from "./Dashboard";
 createMcpView(Dashboard);
 ```
 
-`--framework`: `react` | `vue` | `svelte` | `vanilla`. Vanilla calls
-`publishMcpView` with `mount` / `update` / `unmount`. No framework runtime.
+`--framework`: `react` | `vanilla`. Vanilla calls `publishMcpView` with `mount` /
+`update` / `unmount` and ships no framework runtime.
 
 ## vs ext-apps
 
@@ -52,14 +52,11 @@ Or `npx skills add jagreehal/mountly`. Docs: [Agent Skills](https://mountly.dev/
 ```bash
 # React (default). mountly + mountly-react are included.
 npm install mountly-mcp react react-dom
-
-# Vue / Svelte
-npm install mountly-mcp mountly-vue vue   # or mountly-svelte + svelte
 ```
 
 Add `@modelcontextprotocol/sdk` (v1) or `@modelcontextprotocol/server` (v2, protocol `2026-07-28`) when you import `McpServer`.
 
-Peers: Node 20+ (22 preferred), React 18 or 19. Scaffolds pin Vite 8.
+Peers: Node 20+ (22 preferred), React 19. Scaffolds pin Vite 8.
 `npx mountly-mcp doctor` checks a project.
 
 ## Build
@@ -169,10 +166,7 @@ mountlyMcpViews({
 **Tool entrypoints** — merge typed `openai/ui` into the tool `_meta`:
 
 ```ts
-import {
-  enableOpenAiExtensions,
-  openaiUiToolMeta,
-} from "mountly-mcp/openai/server";
+import { enableOpenAiExtensions, openaiUiToolMeta } from "mountly-mcp/openai/server";
 
 const openai = enableOpenAiExtensions(server); // mentions, settings, elicitInput
 
@@ -211,12 +205,12 @@ function Library() {
 **Entrypoint types** place one View on several ChatGPT surfaces. Other hosts
 ignore `openai/ui` and render the View inline:
 
-| `type`     | ChatGPT surface                                 | Extra fields                     |
-| ---------- | ----------------------------------------------- | -------------------------------- |
-| `global`   | Persistent sidebar panel                        | `quickAction` (sidebar shortcut) |
-| `thread`   | Conversation panel beside the chat              | none                             |
-| `file`     | File viewer/editor for matching extensions      | `extensions`                     |
-| `settings` | Plugin settings page                            | `searchTerms`                    |
+| `type`     | ChatGPT surface                            | Extra fields                     |
+| ---------- | ------------------------------------------ | -------------------------------- |
+| `global`   | Persistent sidebar panel                   | `quickAction` (sidebar shortcut) |
+| `thread`   | Conversation panel beside the chat         | none                             |
+| `file`     | File viewer/editor for matching extensions | `extensions`                     |
+| `settings` | Plugin settings page                       | `searchTerms`                    |
 
 A file viewer receives the opened file as tool input. Parse it with the SDK schema:
 
@@ -274,9 +268,11 @@ const handler = createMcpHandler(() => {
   const params = z.looseObject({});
   server.server.setRequestHandler("events/list", { params }, () => events.list());
   server.server.setRequestHandler("events/subscribe", { params }, (p, ctx) =>
-    events.subscribe(p, { authInfo: ctx.http?.authInfo }));
+    events.subscribe(p, { authInfo: ctx.http?.authInfo }),
+  );
   server.server.setRequestHandler("events/unsubscribe", { params }, (p, ctx) =>
-    events.unsubscribe(p, { authInfo: ctx.http?.authInfo }));
+    events.unsubscribe(p, { authInfo: ctx.http?.authInfo }),
+  );
   return server;
 });
 
@@ -331,7 +327,7 @@ import { registerComposeApp } from "mountly-mcp/compose";
 registerComposeApp(server, {
   catalog: await loadCatalog("https://cdn.acme.com/registry.json", { actions }),
   imports: {
-    "mountly-compose": "https://cdn.acme.com/mountly-compose.js",
+    "mountly-compose": "https://cdn.acme.com/mountly-compose/browser.js",
     "@modelcontextprotocol/ext-apps": "https://cdn.acme.com/ext-apps/app-with-deps.js",
     react: "…",
     "react/jsx-runtime": "…",
@@ -343,38 +339,48 @@ registerComposeApp(server, {
 ```
 
 The catalog becomes `show_page`'s description, and the agent composes the page.
-The handler validates the page and repairs small mistakes. When a page needs
-more than a repair, the handler returns the reasons as a tool error for the
-agent to fix. The `ui://` view renders with `mountly-compose` and loads each
-team's embed on first use. Its CSP allows the origins in `imports` and the
+The page is a [json-render](https://github.com/vercel-labs/json-render) spec. The
+handler validates it and returns any problems as a tool error for the agent to
+fix. The `ui://` view renders with `mountly-compose` and loads each team's embed
+on first use. Its CSP allows the origins in `imports` and the
 teams' embed origins. The view runs at a `null` origin, so the servers behind
 those URLs send `Access-Control-Allow-Origin`. When the user acts in a widget,
-the view sends the agent its next turn with the current page. The
-[`ai-compose`](../../docs/examples/ai-compose) example runs this in `mcp/`.
+the view posts one line to the chat as the user, such as "Dispute a charge on
+INV-0998 (page 8253fd)". Set the wording with the action's `label`. An action with `inPage: true` updates
+the view with no message. `show_page`
+declares itself read-only, and a host may still ask the user to confirm. The
+[`ai-compose`](../../docs/examples/ai-compose) example runs this in `mcp/`, with
+steps for ChatGPT.
 
-## Advanced: json-render
+## json-render
 
-`mountly-mcp/json-render` is optional catalog-driven UI. Start with `create` /
-`createMcpView`. Docs: [Generative UI](https://mountly.dev/concepts/generative-ui/).
+| You want                                       | Use                                                |
+| ---------------------------------------------- | -------------------------------------------------- |
+| The agent to build pages from teams' embeds    | `mountly-mcp/compose`                              |
+| A json-render tool from your own React catalog | [`@json-render/mcp`](https://json-render.dev)      |
+| A json-render catalog as a Mountly View        | `createGenerativeView` (`mountly-mcp/json-render`) |
+
+`show_page` describes the catalog in a short prompt, about 900 input tokens for
+the example's eleven components. Docs:
+[Composing pages](https://mountly.dev/concepts/composing-pages/) and
+[Generative UI](https://mountly.dev/concepts/generative-ui/).
 
 ## Exports
 
-| Entry                     | Contents                                |
-| ------------------------- | --------------------------------------- |
-| `mountly-mcp`             | `runBridge`, `publishMcpView`, types    |
-| `mountly-mcp/react`       | `createMcpView` + hooks                 |
-| `mountly-mcp/react/openai` | `useOpenAIExtensions` (ChatGPT peer)   |
-| `mountly-mcp/vue`         | `createMcpView` + composables           |
-| `mountly-mcp/svelte`      | `createMcpView` (props)                 |
-| `mountly-mcp/vite`        | `mountlyMcpViews()`                     |
-| `mountly-mcp/artifact`    | Manifest APIs                           |
-| `mountly-mcp/server`      | `registerMcpApps`                       |
+| Entry                       | Contents                                                       |
+| --------------------------- | -------------------------------------------------------------- |
+| `mountly-mcp`               | `runBridge`, `publishMcpView`, types                           |
+| `mountly-mcp/react`         | `createMcpView` + hooks                                        |
+| `mountly-mcp/react/openai`  | `useOpenAIExtensions` (ChatGPT peer)                           |
+| `mountly-mcp/vite`          | `mountlyMcpViews()`                                            |
+| `mountly-mcp/artifact`      | Manifest APIs                                                  |
+| `mountly-mcp/server`        | `registerMcpApps`                                              |
 | `mountly-mcp/openai/server` | ChatGPT helpers (`enableOpenAiExtensions`, `openaiUiToolMeta`) |
-| `mountly-mcp/events`      | Experimental MCP Events (`defineEvents`, `signWebhook`) |
-| `mountly-mcp/dev`         | Local host helpers                      |
-| `mountly-mcp/testing`     | `verifyMcpApps`                         |
-| `mountly-mcp/json-render` | Generative path                         |
-| `mountly-mcp/compose`     | `registerComposeApp`, `composeViewHtml` |
+| `mountly-mcp/events`        | Experimental MCP Events (`defineEvents`, `signWebhook`)        |
+| `mountly-mcp/dev`           | Local host helpers                                             |
+| `mountly-mcp/testing`       | `verifyMcpApps`                                                |
+| `mountly-mcp/json-render`   | Generative path                                                |
+| `mountly-mcp/compose`       | `registerComposeApp`, `composeViewHtml`                        |
 
 ## See also
 

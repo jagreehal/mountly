@@ -27,9 +27,14 @@ export interface ComponentDocs {
   /**
    * Per prop: its JSDoc summary, its type as written (`"paid" | "overdue"`), and
    * a JSON Schema derived from that type plus any `@minimum`, `@maximum`,
-   * `@minLength`, `@maxLength`, `@pattern` or `@format` tags.
+   * `@minLength`, `@maxLength`, `@pattern` or `@format` tags. `required` when the
+   * prop has no `?`, its type does not admit `undefined`, and a schema was derived:
+   * a type the build cannot see into (`ReactNode`) may not be settable from HTML.
    */
-  props: Record<string, { description?: string; type?: string; schema?: PropSchema }>;
+  props: Record<
+    string,
+    { description?: string; type?: string; schema?: PropSchema; required?: true }
+  >;
   /** `@slot` tags on the component: `@slot - body` or `@slot actions - the buttons`. */
   slots?: Array<{ name: string; description: string }>;
 }
@@ -45,7 +50,7 @@ function docBlock(source: string, start: number): DocBlock {
   if (!match) return { tags: [] };
   const lines = (match[1] ?? "").split("\n").map((line) => line.replace(/^\s*\*? ?/, "").trim());
   // A one-line block can carry its tags inline: `/** How many. @minimum 1 */`.
-  const joined = lines.join("\n").replace(/\s+@(?=[a-zA-Z])/g, "\n@");
+  const joined = `\n${lines.join("\n")}`.replace(/\s+@(?=[a-zA-Z])/g, "\n@");
   const [prose = "", ...rest] = joined.split(/\n(?=@)/);
   const tags = rest.map((tag): [string, string] => {
     const [, name = "", value = ""] = /^@(\w+)\s*([\s\S]*)$/.exec(tag.trim()) ?? [];
@@ -141,6 +146,27 @@ function schemaOf(
   }
 }
 
+/** Whether a value of this type may be left out. A type the build cannot see into might be. */
+function admitsUndefined(type: Node | undefined, types: Map<string, Node>, depth = 0): boolean {
+  if (!type || depth > 6) return false;
+  const inner = (t: Node) => admitsUndefined(t, types, depth + 1);
+  switch (type.type) {
+    case "TSUndefinedKeyword":
+      return true;
+    case "TSParenthesizedType":
+      return inner(type.typeAnnotation);
+    case "TSUnionType":
+      return type.types.some(inner);
+    case "TSTypeReference": {
+      const name = type.typeName?.name;
+      const local = types.get(name);
+      return local ? inner(local) : !["Array", "ReadonlyArray", "Record"].includes(name);
+    }
+    default:
+      return false;
+  }
+}
+
 function objectSchema(
   members: Node[] | null,
   types: Map<string, Node>,
@@ -155,12 +181,13 @@ function objectSchema(
     const name = keyOf(member);
     if (!name) continue;
     const doc = docBlock(source, member.start);
+    const annotation = member.typeAnnotation?.typeAnnotation;
     properties[name] = {
-      ...schemaOf(member.typeAnnotation?.typeAnnotation, types, source, depth + 1),
+      ...schemaOf(annotation, types, source, depth + 1),
       ...constraints(doc.tags),
       ...(doc.text ? { description: doc.text } : {}),
     };
-    if (!member.optional) required.push(name);
+    if (!member.optional && !admitsUndefined(annotation, types)) required.push(name);
   }
   return {
     type: "object",
@@ -238,10 +265,13 @@ export function extractDocs(code: string, options: ExtractOptions = {}): Compone
       const schema = annotation
         ? { ...schemaOf(annotation, types, source), ...constraints(doc.tags) }
         : undefined;
+      const known = schema && Object.keys(schema).length > 0;
+      const required = known && !member.optional && !admitsUndefined(annotation, types);
       props[name] = {
         ...(doc.text ? { description: doc.text } : {}),
         ...(type ? { type } : {}),
-        ...(schema && Object.keys(schema).length ? { schema } : {}),
+        ...(known ? { schema } : {}),
+        ...(required ? { required: true } : {}),
       };
     }
     const slots = component.tags

@@ -85,7 +85,7 @@ describe("mountly-mcp/vite", () => {
     story.init(task, { tags: ["mcp", "vite", "build"] });
     const dir = makeProject();
 
-    story.given("a View that branches on NODE_ENV, as React and Vue both do");
+    story.given("a View that branches on NODE_ENV, as React does");
     writeFileSync(
       join(dir, "src/view.ts"),
       `const mode = process.env.NODE_ENV;
@@ -273,28 +273,6 @@ describe("mountly-mcp/vite", () => {
         ].join("\n"),
       ),
     ).toBeNull();
-  });
-
-  it("puts a component's worker imports inside its own <script> block", ({ task }) => {
-    story.init(task, { tags: ["mcp", "vite", "worker", "vue", "svelte"] });
-    const vue = `<template><p>{{ x }}</p></template>
-<script setup lang="ts">
-const w: Worker = new Worker(new URL("./w.ts", import.meta.url));
-</script>`;
-    expect(inlineWorkers(vue, "/src/Panel.vue")).toBe(`<template><p>{{ x }}</p></template>
-<script setup lang="ts">import __mountlyMcpWorker0 from "./w.ts?worker&inline";
-const w: Worker = new __mountlyMcpWorker0();
-</script>`);
-
-    const svelte = `<script lang="ts">
-  const w = new Worker(new URL("./w.ts", import.meta.url), { type: "module" });
-</script>
-<p>new Worker(new URL("./not-script.ts", import.meta.url))</p>`;
-    expect(inlineWorkers(svelte, "/src/List.svelte"))
-      .toBe(`<script lang="ts">import __mountlyMcpWorker0 from "./w.ts?worker&inline";
-  const w = new __mountlyMcpWorker0({ type: "module" });
-</script>
-<p>new Worker(new URL("./not-script.ts", import.meta.url))</p>`);
   });
 
   it("rejects a views module path TypeScript could not pair with its declaration", ({ task }) => {

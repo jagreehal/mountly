@@ -252,6 +252,12 @@ test("the build emits consumer types and a custom elements manifest", async () =
     "compact",
     "line-items",
   ]);
+  // Props without `?` are required; an absent boolean already means false.
+  expect(
+    summary.attributes
+      .filter((a: { required?: boolean }) => a.required)
+      .map((a: { name: string }) => a.name),
+  ).toEqual(["balance", "currency"]);
   expect(summary.events).toEqual([{ name: "view-details", type: { text: "CustomEvent" } }]);
 });
 

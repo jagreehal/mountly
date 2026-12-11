@@ -1,5 +1,14 @@
-/** The catalog: what teams publish, read into what a host drives a model with. */
-import { coerce, problems } from "./schema.js";
+/** The catalog: what teams publish, read into a json-render catalog a host drives a model with. */
+import {
+  type Catalog as JsonRenderCatalog,
+  defineCatalog,
+  type Spec,
+  validateSpec,
+} from "@json-render/core";
+import { schema } from "@json-render/react/schema";
+import { z } from "zod";
+
+export type { Spec } from "@json-render/core";
 
 export interface Registry {
   teams: Array<{ id: string; embed: string; elements: string }>;
@@ -14,6 +23,8 @@ export interface CatalogAttribute {
   values?: string[];
   /** JSON Schema for the value, when the build derived one from the prop's type and JSDoc. */
   schema?: Record<string, unknown>;
+  /** Whether the element needs it: the prop's type has no `?`. */
+  required?: boolean;
 }
 
 export interface CatalogEvent {
@@ -36,32 +47,28 @@ export interface CatalogElement {
   slots?: Array<{ name: string; description: string }>;
 }
 
-/** What a model returns and a host renders. */
-export interface Tree {
-  tag: string;
-  /** Objects and arrays render as JSON attributes, which the element parses. */
-  attrs?: Record<string, unknown>;
-  /** The parent's named slot this element fills. Omit for the default slot. */
-  slot?: string;
-  children?: Tree[];
-}
-
-/** A DOM event a widget fired, to be answered by the next turn. */
-export interface TurnEvent {
+/** A DOM event a widget fired. */
+export interface WidgetEvent {
   name: string;
   tag: string;
   detail?: unknown;
 }
 
+/** An action the user took, as the page reports it. */
+export interface TakenAction {
+  name: string;
+  params?: Record<string, unknown>;
+}
+
 export interface TurnOptions {
   /** What the user asked. */
   request?: string;
-  /** Facts the model may use to fill attributes: signed-in ids, records. */
+  /** Facts the model may use to fill props: signed-in ids, records. */
   context?: string;
   /** The page on screen. When given, the model edits it instead of starting over. */
-  current?: Tree;
-  /** What the user just did inside a widget. */
-  event?: TurnEvent;
+  current?: Spec;
+  /** The action the user just took inside a widget. */
+  action?: TakenAction;
 }
 
 /**
@@ -71,6 +78,7 @@ export interface TurnOptions {
  * ```ts
  * "show-invoice": {
  *   description: "Show that invoice in full, keeping the list.",
+ *   label: "Show invoice {invoiceId}",
  *   on: ["billing-invoice-list:pick-invoice"],
  *   params: ["invoiceId"],
  *   show: ["billing-invoice-detail"],
@@ -80,66 +88,73 @@ export interface TurnOptions {
 export interface ActionDefinition {
   /** What taking the action means, for the model. */
   description: string;
+  /**
+   * What the user asked for, in their words: an MCP host shows it in the chat as
+   * the user's message. `{name}` is filled from `params`. Defaults to the action's name.
+   */
+  label?: string;
   /** The widget events that take it, as `tag:event`. */
   on: string[];
   /** The event detail keys passed to the model. Anything else is dropped. */
   params?: string[];
   /** The tags the next page should draw on. Lets a host skip a selection pass. */
   show?: string[];
+  /**
+   * Let the page answer with no model: it adds the `show` widgets after the one
+   * clicked, with `params` as their props (`invoiceId` fills `invoice-id`). The
+   * model still answers on a page where it placed such a widget itself.
+   */
+  inPage?: boolean;
 }
 
 export type Actions = Record<string, ActionDefinition>;
 
-/** An event resolved to the host action it takes. */
-export interface ResolvedAction {
-  name: string;
-  description: string;
-  params: Record<string, unknown>;
-  show: string[];
-}
-
 export interface CatalogOptions {
-  /** Named actions for widget events. Without any, every declared event reaches the model as-is. */
+  /** Named actions for widget events. */
   actions?: Actions;
 }
 
-export interface PromptOptions {
-  /** Reply format the prompt asks for. Default `"json"`, the shape of {@link Tree}. */
-  output?: "json" | "html";
-  /** Extra rules, appended after the built-in ones. */
-  rules?: string[];
+/** One json-render component definition, as `defineCatalog` takes it. */
+export interface ComponentDefinition {
+  description: string;
+  props: z.ZodObject;
+  slots: string[];
+  events: string[];
 }
 
 export interface Catalog {
   readonly elements: readonly CatalogElement[];
   readonly actions: Actions;
+  /** The json-render catalog: pass it to anything that takes one. */
+  readonly jsonRender: JsonRenderCatalog;
   /** The action a widget event takes, with its declared params. Undefined when unmapped. */
-  action(event: TurnEvent): ResolvedAction | undefined;
-  /** The event names a host should listen for: those with actions, or every declared one. */
-  triggers(): string[];
-  /** The system prompt: rules plus every tag, attribute and description. */
-  prompt(options?: PromptOptions): string;
+  action(event: WidgetEvent): TakenAction | undefined;
+  /**
+   * The page with an `inPage` action's widgets added after `from`, the key of the
+   * element clicked. Without `from`, the page needs one element that fires the
+   * action. Undefined when the model should answer instead. `mountPage` calls this.
+   */
+  open(spec: Spec, action: TakenAction, from?: string): Spec | undefined;
+  /**
+   * A short system prompt: rules plus every component, prop and description.
+   * `jsonRender.prompt()` is the long one, which also teaches state, repeat and
+   * visibility.
+   */
+  prompt(options?: { rules?: string[] }): string;
   /** One line per team widget, for a first pass that picks what to use. */
   menu(): string;
-  /** JSON Schema for a {@link Tree} of this catalog, for constrained decoding. */
+  /** A short JSON Schema for a spec of literal props, for constrained decoding. */
   jsonSchema(): Record<string, unknown>;
-  /** Every reason the tree may not be rendered. Empty means it is safe. */
-  validate(tree: unknown, options?: { require?: Iterable<string> }): string[];
-  /**
-   * The tree with everything invalid removed: unknown elements (and what they
-   * contain), unknown or invalid attributes, children of leaf elements. Cheaper
-   * than asking the model again when the mistakes are small; `dropped` says
-   * what went. Required widgets are not invented — check them after.
-   */
-  repair(tree: unknown): { tree: Tree | undefined; dropped: string[] };
+  /** What stops the spec rendering. Empty when it is valid. */
+  validate(spec: unknown, options?: { require?: Iterable<string> }): string[];
   /** Host layout plus only these tags, for a second pass. */
   narrow(tags: Iterable<string>): Catalog;
   /**
    * The catalog for answering an action: what it shows, what is on the page,
-   * and host containers. Host text elements (`ui-note`) are left out unless
-   * the action shows them: what the host did is the host's to report.
+   * and host containers. It includes host text elements (`ui-note`) when the
+   * action shows them, so the host reports outcomes.
    */
-  forAction(action: ResolvedAction, current?: Tree): Catalog;
+  forAction(action: TakenAction, current?: Spec): Catalog;
   /** The user message for one turn, including the current page when editing. */
   turn(options: TurnOptions): string;
 }
@@ -190,6 +205,7 @@ interface CemDeclaration {
     type?: { text?: string };
     description?: string;
     schema?: Record<string, unknown>;
+    required?: boolean;
   }>;
   events?: Array<{ name: string; description?: string }>;
   slots?: Array<{ name: string; description?: string }>;
@@ -217,6 +233,7 @@ export function elementsFromCem(
             description: a.description ?? "",
             ...(values ? { values } : {}),
             ...(a.schema ? { schema: a.schema } : {}),
+            ...(a.required ? { required: true } : {}),
           };
         }),
         events: (d.events ?? []).map((e) => ({ name: e.name, description: e.description ?? "" })),
@@ -276,14 +293,95 @@ export async function loadCatalog(
 
 const RULES = [
   "Compose the smallest page that answers the user.",
-  "Use only the listed tags and attributes, with literal values.",
+  "Use only the listed components and props, with literal values.",
   "Fill ids from the context; never invent one.",
-  "The root is <ui-stack>.",
+  "The root is a ui-stack element.",
 ];
+
+const attributeSchema = (a: CatalogAttribute): Record<string, unknown> =>
+  a.schema ??
+  (a.values
+    ? { type: "string", enum: a.values }
+    : { type: a.type === "number" || a.type === "boolean" ? a.type : "string" });
+
+/** Where children go: `"default"` is json-render's name for the unnamed slot. */
+const slotsOf = (el: CatalogElement): string[] =>
+  el.slots ? el.slots.map((slot) => slot.name || "default") : el.leaf ? [] : ["default"];
+
+/**
+ * Teams' elements as json-render component definitions. Spread them into your
+ * own `defineCatalog` to mix them with other json-render components.
+ */
+export function componentDefinitions(
+  elements: readonly CatalogElement[],
+): Record<string, ComponentDefinition> {
+  return Object.fromEntries(
+    elements.map((el) => [
+      el.tag,
+      {
+        description: el.description,
+        props: z.strictObject(
+          Object.fromEntries(
+            el.attributes.map((a) => {
+              const type = z.fromJSONSchema(attributeSchema(a)).describe(a.description);
+              return [a.name, a.required ? type : type.optional()];
+            }),
+          ),
+        ),
+        slots: slotsOf(el),
+        events: el.events.map((e) => e.name),
+      },
+    ]),
+  );
+}
+
+/** The first chain of elements that leads back to its own start, through children or slots. */
+function cycleIn(spec: Spec): string[] | undefined {
+  const done = new Set<string>();
+  const visit = (key: string, path: string[]): string[] | undefined => {
+    if (path.includes(key)) return [...path.slice(path.indexOf(key)), key];
+    if (done.has(key)) return undefined;
+    for (const child of childKeys(spec.elements[key])) {
+      const loop = visit(child, [...path, key]);
+      if (loop) return loop;
+    }
+    done.add(key);
+    return undefined;
+  };
+  for (const key of Object.keys(spec.elements)) {
+    const loop = visit(key, []);
+    if (loop) return loop;
+  }
+  return undefined;
+}
+
+const childKeys = (node?: Spec["elements"][string]): string[] => [
+  ...(node?.children ?? []),
+  ...Object.values(node?.slots ?? {}).flat(),
+];
+
+/** The keys the root reaches through children and slots. */
+function keysIn(spec: Spec): string[] {
+  const keys = new Set([spec.root]);
+  for (const key of keys) for (const child of childKeys(spec.elements[key])) keys.add(child);
+  return [...keys];
+}
+
+/** Every component on the page: those the root reaches through children and slots. */
+export function typesIn(spec: Spec): string[] {
+  return [...new Set(keysIn(spec).flatMap((key) => spec.elements[key]?.type ?? []))];
+}
+
+/** The param that fills an attribute: `invoiceId` fills `invoice-id`. */
+const paramFor = (attribute: string, params: string[]): string | undefined =>
+  params.find(
+    (param) =>
+      param === attribute ||
+      param.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`) === attribute,
+  );
 
 export function createCatalog(elements: CatalogElement[], options: CatalogOptions = {}): Catalog {
   const byTag = new Map(elements.map((el) => [el.tag, el]));
-  const [root] = elements.filter((el) => !el.leaf);
   const actions = options.actions ?? {};
 
   // Every action names a real tag, event and widget, checked up front.
@@ -300,7 +398,39 @@ export function createCatalog(elements: CatalogElement[], options: CatalogOption
       if (!byTag.has(tag))
         throw new Error(`[mountly-compose] action "${name}": unknown tag <${tag}>`);
     }
+    if (action.inPage) {
+      if (!action.show?.length)
+        throw new Error(`[mountly-compose] action "${name}": inPage needs a tag to show`);
+      for (const tag of action.show) {
+        const unfilled = byTag
+          .get(tag)!
+          .attributes.find((a) => a.required && !paramFor(a.name, action.params ?? []));
+        if (unfilled)
+          throw new Error(
+            `[mountly-compose] action "${name}": no param fills <${tag}> ${unfilled.name}`,
+          );
+      }
+    }
+    for (const [, param = ""] of action.label?.matchAll(/\{(\w+)\}/g) ?? []) {
+      if (!action.params?.includes(param))
+        throw new Error(`[mountly-compose] action "${name}": its label needs param "${param}"`);
+    }
   }
+
+  const jsonRender = defineCatalog(schema, {
+    components: componentDefinitions(elements),
+    actions: Object.fromEntries(
+      Object.entries(actions).map(([name, a]) => [
+        name,
+        {
+          description: a.description,
+          params: z.object(
+            Object.fromEntries((a.params ?? []).map((key) => [key, z.unknown().optional()])),
+          ),
+        },
+      ]),
+    ),
+  }) as unknown as JsonRenderCatalog;
 
   /** A smaller catalog, keeping only the actions whose widgets all survived. */
   const subset = (kept: CatalogElement[]): Catalog => {
@@ -311,108 +441,112 @@ export function createCatalog(elements: CatalogElement[], options: CatalogOption
     return createCatalog(kept, { actions: Object.fromEntries(valid) });
   };
 
-  const resolve = (event: TurnEvent): ResolvedAction | undefined => {
+  const resolve = (event: WidgetEvent): TakenAction | undefined => {
     const name = byTrigger.get(`${event.tag}:${event.name}`);
     if (!name) return undefined;
-    const action = actions[name]!;
-    const detail = (event.detail ?? {}) as Record<string, unknown>;
-    return {
-      name,
-      description: action.description,
-      params: Object.fromEntries(
-        (action.params ?? []).filter((key) => key in detail).map((key) => [key, detail[key]]),
-      ),
-      show: action.show ?? [],
-    };
+    // A widget may fire a bare id, which has no keys to pass on.
+    const detail = Object(event.detail) as Record<string, unknown>;
+    const params = (actions[name]!.params ?? []).filter((key) => key in detail);
+    return { name, params: Object.fromEntries(params.map((key) => [key, detail[key]])) };
   };
 
-  const describe = () =>
-    elements
-      .map((el) => {
-        const where = el.slots
-          ? ` (slots: ${el.slots.map((slot) => `${slot.name || "default"} — ${slot.description}`).join("; ")})`
-          : el.leaf
-            ? ""
-            : " (container)";
-        const head = `<${el.tag}>${where} — ${el.description}`;
-        // Events are left out: the host listens for every declared one and
-        // turns it into the next turn, so the model never wires one.
-        const attrs = el.attributes.map(
-          (a) => `    ${a.name}: ${a.type}${a.description ? ` — ${a.description}` : ""}`,
-        );
-        return [head, ...attrs].join("\n");
-      })
-      .join("\n");
+  const namedSlots = (el: CatalogElement) => slotsOf(el).filter((slot) => slot !== "default");
+  const anyNamedSlots = elements.some((el) => namedSlots(el).length);
 
-  const attrSchema = (a: CatalogAttribute) =>
-    a.schema ??
-    (a.values
-      ? { type: "string", enum: a.values }
-      : { type: a.type === "number" ? "number" : a.type === "boolean" ? "boolean" : "string" });
-
-  // Named slots only: the default slot is a child without `slot`.
-  const slotNames = [
-    ...new Set(elements.flatMap((el) => el.slots?.map((slot) => slot.name) ?? [])),
-  ].filter(Boolean);
-  const namedSlots = slotNames.length > 0;
-
-  /** Why a child may not go where it is: a slot its parent does not render. */
-  const slotProblem = (parent: CatalogElement, child: Tree): string | undefined => {
-    if (!parent.slots) {
-      return child.slot === undefined ? undefined : `<${parent.tag}> has no slot "${child.slot}"`;
-    }
-    const name = child.slot ?? "";
-    if (parent.slots.some((slot) => slot.name === name)) return undefined;
-    return name
-      ? `<${parent.tag}> has no slot "${name}"`
-      : `<${parent.tag}> has no default slot; set "slot" to one of ${parent.slots.map((slot) => slot.name).join("|")}`;
-  };
-
-  /** Why an attribute value may not be used, or nothing when it may. */
-  const attrProblems = (attr: CatalogAttribute, value: unknown): string[] => {
-    if (attr.schema) return problems(coerce(value, attr.schema), attr.schema);
-    if (value === null || typeof value === "object") {
-      return [`must be a literal, got ${JSON.stringify(value)}`];
-    }
-    if (attr.values && !attr.values.includes(String(value as string | number | boolean))) {
-      return [`is not one of ${attr.values.join("|")}`];
-    }
-    return [];
+  const describe = (el: CatalogElement) => {
+    const where = el.slots
+      ? ` (${el.slots.map((slot) => `${slot.name ? `slot ${slot.name}` : "children"} — ${slot.description}`).join("; ")})`
+      : el.leaf
+        ? ""
+        : " (container)";
+    // Events are left out: the host answers them, so the model never wires one.
+    const props = el.attributes.map(
+      (a) =>
+        `    ${a.name}: ${a.type}${a.required ? " (required)" : ""}${a.description ? ` — ${a.description}` : ""}`,
+    );
+    return [`${el.tag}${where} — ${el.description}`, ...props].join("\n");
   };
 
   return {
     elements,
     actions,
+    jsonRender,
     action: resolve,
 
-    triggers() {
-      const names = Object.keys(actions).length
-        ? Object.values(actions).flatMap((a) => a.on.map((t) => t.split(":")[1]!))
-        : elements.flatMap((el) => el.events.map((e) => e.name));
-      return [...new Set(names)];
+    open(spec, { name, params = {} }, from) {
+      const action = actions[name];
+      const show = action?.inPage ? (action.show ?? []) : [];
+      const onPage = typesIn(spec);
+      if (!show.length || show.some((tag) => onPage.includes(tag))) return undefined;
+
+      const keys = keysIn(spec);
+      const triggers = new Set(action!.on.map((trigger) => trigger.split(":")[0]));
+      const candidates = from
+        ? [from]
+        : keys.filter((key) => triggers.has(spec.elements[key]?.type));
+      const [clicked] = candidates;
+      if (!clicked || candidates.length > 1 || clicked === spec.root) return undefined;
+
+      // The widget needs one place: every container up to the root shows once.
+      const parentsOf = (key: string) =>
+        keys.filter((parent) => childKeys(spec.elements[parent]).includes(key));
+      for (let key = clicked; key !== spec.root; key = parentsOf(key)[0]!) {
+        const parents = parentsOf(key);
+        if (parents.length !== 1 || spec.elements[parents[0]!]!.repeat) return undefined;
+      }
+
+      const added = Object.fromEntries(
+        show.map((tag) => {
+          const props: Record<string, unknown> = {};
+          for (const { name: attribute } of byTag.get(tag)!.attributes) {
+            const param = paramFor(attribute, Object.keys(params));
+            if (param) props[attribute] = params[param];
+          }
+          return [`${name}-${tag}`, { type: tag, props, children: [] }];
+        }),
+      );
+      const insert = (list: string[] = []) =>
+        list.flatMap((key) => (key === clicked ? [key, ...Object.keys(added)] : [key]));
+      const parentKey = parentsOf(clicked)[0]!;
+      const parent = spec.elements[parentKey]!;
+      const next = {
+        ...parent,
+        children: insert(parent.children),
+        ...(parent.slots
+          ? {
+              slots: Object.fromEntries(
+                Object.entries(parent.slots).map(([slot, list]) => [slot, insert(list)]),
+              ),
+            }
+          : {}),
+      };
+      return { ...spec, elements: { ...spec.elements, ...added, [parentKey]: next } };
     },
 
-    prompt({ output = "json", rules = [] } = {}) {
-      const reply =
-        output === "html"
-          ? "Reply with HTML only: no prose, no code fences, every element closed explicitly."
-          : namedSlots
-            ? 'Reply with a JSON tree: {"tag","attrs","children"}. A child placed in a named slot sets "slot" to that name; everywhere else, leave "slot" out.'
-            : 'Reply with a JSON tree: {"tag","attrs","children"}.';
+    prompt({ rules = [] } = {}) {
       return [
-        "You build pages from a company's web components.",
+        "You build pages from a company's components.",
         ...RULES,
         ...rules,
-        reply,
+        'Reply with a JSON spec: {"root": key, "elements": {key: {"type": component, "props": {}, "children": [keys]}}}. Every key in children must be in elements.' +
+          (anyNamedSlots
+            ? ' A named slot is filled beside children: "slots": {name: [keys]}.'
+            : ""),
         "",
         "Components:",
-        describe(),
+        ...elements.map(describe),
         ...(Object.keys(actions).length
           ? [
               "",
               "Actions (the page runs these when the user acts in a widget; include the widget if the action would help):",
               ...Object.entries(actions).map(
-                ([name, a]) => `- ${name} — ${a.description} From ${a.on.join(", ")}.`,
+                ([name, a]) =>
+                  `- ${name} — ${a.description} From ${a.on.join(", ")}.` +
+                  (a.inPage
+                    ? ` The page adds ${a.show!.join(", ")} by itself, so include it only when the user asks for a particular one.`
+                    : a.show?.length
+                      ? ` The next page must include ${a.show.join(", ")}.`
+                      : ""),
               ),
             ]
           : []),
@@ -427,110 +561,80 @@ export function createCatalog(elements: CatalogElement[], options: CatalogOption
     },
 
     jsonSchema() {
-      const defs: Record<string, unknown> = Object.fromEntries(
-        elements.map((el) => [
-          el.tag,
-          {
-            type: "object",
-            properties: {
-              tag: { const: el.tag },
-              attrs: {
-                type: "object",
-                properties: Object.fromEntries(el.attributes.map((a) => [a.name, attrSchema(a)])),
-                additionalProperties: false,
-              },
-              ...(el.leaf ? {} : { children: { type: "array", items: { $ref: "#/$defs/node" } } }),
-              ...(slotNames.length ? { slot: { enum: slotNames } } : {}),
+      const keys = { type: "array", items: { type: "string" } };
+      const variants = elements.map((el) => {
+        const required = el.attributes.filter((a) => a.required).map((a) => a.name);
+        const slots = namedSlots(el);
+        return {
+          type: "object",
+          properties: {
+            type: { const: el.tag },
+            props: {
+              type: "object",
+              properties: Object.fromEntries(
+                el.attributes.map((a) => [a.name, attributeSchema(a)]),
+              ),
+              ...(required.length ? { required } : {}),
+              additionalProperties: false,
             },
-            required: el.leaf ? ["tag", "attrs"] : ["tag", "attrs", "children"],
-            additionalProperties: false,
+            children: slotsOf(el).includes("default") ? keys : { ...keys, maxItems: 0 },
+            ...(slots.length
+              ? {
+                  slots: {
+                    type: "object",
+                    properties: Object.fromEntries(slots.map((slot) => [slot, keys])),
+                    additionalProperties: false,
+                  },
+                }
+              : {}),
           },
-        ]),
-      );
-      defs.node = { anyOf: elements.map((el) => ({ $ref: `#/$defs/${el.tag}` })) };
-      return { $ref: `#/$defs/${root?.tag ?? elements[0]?.tag}`, $defs: defs };
+          required: ["type", "props", "children"],
+          additionalProperties: false,
+        };
+      });
+      return {
+        type: "object",
+        properties: {
+          root: { type: "string" },
+          elements: { type: "object", additionalProperties: { anyOf: variants } },
+        },
+        required: ["root", "elements"],
+      };
     },
 
-    validate(tree, { require = [] } = {}) {
-      const errors: string[] = [];
-      const walk = (node: unknown, path: string) => {
-        if (!node || typeof node !== "object" || typeof (node as Tree).tag !== "string") {
-          errors.push(`${path}: not an element`);
-          return;
+    validate(spec, { require = [] } = {}) {
+      const checked = jsonRender.validate(spec);
+      if (!checked.success) {
+        return (checked.error?.issues ?? []).map(
+          (issue) => `${issue.path.join("/") || "spec"}: ${issue.message}`,
+        );
+      }
+      const valid = spec as Spec;
+      const noRepeat = Object.keys(valid.elements).filter(
+        (key) => valid.elements[key]!.repeat === null,
+      );
+      if (noRepeat.length) {
+        return noRepeat.map((key) => `elements/${key}/repeat: needs a statePath, or leave it out`);
+      }
+      const errors = validateSpec(valid)
+        .issues.filter((issue) => issue.severity === "error")
+        .map((issue) => issue.message);
+      for (const [key, node] of Object.entries(valid.elements)) {
+        const slots = slotsOf(byTag.get(node.type)!);
+        const filled = Object.keys(node.slots ?? {});
+        if (node.children?.length) filled.push("default");
+        for (const slot of new Set(filled)) {
+          if (!slots.includes(slot))
+            errors.push(`elements/${key}: ${node.type} has no ${slot} slot`);
         }
-        const { tag, attrs = {}, children = [] } = node as Tree;
-        const el = byTag.get(tag);
-        if (!el) {
-          errors.push(`${path}: unknown tag <${tag}>`);
-          return;
-        }
-        for (const [name, value] of Object.entries(attrs)) {
-          const attr = el.attributes.find((a) => a.name === name);
-          if (!attr) {
-            errors.push(`${path}: <${tag}> has no attribute "${name}"`);
-            continue;
-          }
-          const label =
-            typeof value === "string" ? `<${tag} ${name}="${value}">` : `<${tag} ${name}>`;
-          for (const problem of attrProblems(attr, value))
-            errors.push(`${path}: ${label} ${problem}`);
-        }
-        if (!Array.isArray(children)) errors.push(`${path}: children must be a list`);
-        else if (el.leaf && children.length) errors.push(`${path}: <${tag}> takes no children`);
-        else {
-          children.forEach((child, index) => {
-            const problem = child && typeof child === "object" && slotProblem(el, child as Tree);
-            if (problem) errors.push(`${path}/${index}: ${problem}`);
-            walk(child, `${path}/${index}`);
-          });
-        }
-      };
-      walk(tree, "root");
-      if (!errors.length) {
-        const present = new Set(tagsIn(tree as Tree));
-        for (const tag of require) if (!present.has(tag)) errors.push(`root: missing <${tag}>`);
+      }
+      const loop = cycleIn(valid);
+      if (loop) errors.push(`elements/${loop[0]}: contains itself (${loop.join(" → ")})`);
+      const present = new Set(typesIn(valid));
+      for (const tag of require) {
+        if (!present.has(tag)) errors.push(`spec: missing ${tag}`);
       }
       return errors;
-    },
-
-    repair(tree) {
-      const dropped: string[] = [];
-      const fix = (node: unknown, path: string): Tree | undefined => {
-        if (!node || typeof node !== "object" || typeof (node as Tree).tag !== "string") {
-          dropped.push(`${path}: not an element`);
-          return undefined;
-        }
-        const { tag, attrs = {}, children = [] } = node as Tree;
-        const el = byTag.get(tag);
-        if (!el) {
-          dropped.push(`${path}: <${tag}>`);
-          return undefined;
-        }
-        const kept: NonNullable<Tree["attrs"]> = {};
-        for (const [name, value] of Object.entries(attrs)) {
-          const attr = el.attributes.find((a) => a.name === name);
-          if (attr && !attrProblems(attr, value).length) kept[name] = value;
-          else dropped.push(`${path}: <${tag} ${name}>`);
-        }
-        const list = Array.isArray(children) ? children : [];
-        if (el.leaf && list.length) dropped.push(`${path}: children of <${tag}>`);
-        const fixed = el.leaf
-          ? []
-          : list.flatMap((child, index) => {
-              const at = `${path}/${index}`;
-              if (child && typeof child === "object" && slotProblem(el, child as Tree)) {
-                const { slot, ...unslotted } = child as Tree;
-                dropped.push(`${at}: slot "${slot ?? ""}" of <${tag}>`);
-                // Default content is fine where the slot was not: keep the child, lose the slot.
-                if (slot === undefined || slotProblem(el, unslotted)) return [];
-                return fix(unslotted, at) ?? [];
-              }
-              return fix(child, at) ?? [];
-            });
-        const slot = (node as Tree).slot;
-        return { tag, attrs: kept, ...(slot === undefined ? {} : { slot }), children: fixed };
-      };
-      return { tree: fix(tree, "root"), dropped };
     },
 
     narrow(tags) {
@@ -539,49 +643,36 @@ export function createCatalog(elements: CatalogElement[], options: CatalogOption
     },
 
     forAction(action, current) {
-      const widgets = new Set([...action.show, ...(current ? tagsIn(current) : [])]);
+      const show = actions[action.name]?.show ?? [];
+      const widgets = new Set([...show, ...(current ? typesIn(current) : [])]);
       return subset(
         elements.filter((el) =>
-          el.team === "host" ? !el.leaf || action.show.includes(el.tag) : widgets.has(el.tag),
+          el.team === "host" ? !el.leaf || show.includes(el.tag) : widgets.has(el.tag),
         ),
       );
     },
 
-    turn({ request, context, current, event }) {
+    turn({ request, context, current, action }) {
       const parts: string[] = [];
       if (context) parts.push(`Context: ${context}`);
       if (current) {
         parts.push(
           "Current page — change only what the user's action or request calls for; " +
-            "keep every element that still helps, in the same order:",
+            "keep every element that still helps, under the same key and in the same order:",
           JSON.stringify(current),
         );
       }
-      const action = event && resolve(event);
-      if (action) {
+      const taken = action && actions[action.name];
+      if (taken) {
         parts.push(
           `The user chose "${action.name}"` +
-            `${Object.keys(action.params).length ? ` with ${JSON.stringify(action.params)}` : ""}: ` +
-            action.description +
-            (action.show.length
-              ? ` The page must include ${action.show.map((t) => `<${t}>`).join(", ")}.`
-              : ""),
-        );
-      } else if (event) {
-        const declared = byTag.get(event.tag)?.events.find((e) => e.name === event.name);
-        parts.push(
-          `The user just did "${event.name}" on <${event.tag}>` +
-            `${event.detail === undefined ? "" : ` with ${JSON.stringify(event.detail)}`}.` +
-            `${declared?.description ? ` (${declared.description})` : ""}`,
+            `${Object.keys(action.params ?? {}).length ? ` with ${JSON.stringify(action.params)}` : ""}: ` +
+            taken.description +
+            (taken.show?.length ? ` The page must include ${taken.show.join(", ")}.` : ""),
         );
       }
       if (request) parts.push(`Request: ${request}`);
       return parts.join("\n\n");
     },
   };
-}
-
-/** Every element tag in a tree, root first. */
-export function tagsIn(tree: Tree): string[] {
-  return [tree.tag, ...(tree.children ?? []).flatMap(tagsIn)];
 }

@@ -8,7 +8,6 @@ import {
   useRequestDisplayMode,
   useToolResult as useReactToolResult,
 } from "../packages/mcp-apps/src/react/hooks";
-import { useToolResult as useVueToolResult } from "../packages/mcp-apps/src/vue/index";
 import type { McpUiDisplayMode, McpUiHostContext } from "../packages/mcp-apps/src/types";
 import { McpViewClient, runBridge } from "../packages/mcp-apps/src/bridge/index";
 import type { RunBridgeOptions } from "../packages/mcp-apps/src/bridge/index";
@@ -253,17 +252,11 @@ describe("useRequestDisplayMode — ui/request-display-mode", () => {
   });
 });
 
-describe("framework entry points — guardrails", () => {
-  it("tells you what you did wrong when composables run outside a View", ({ task }) => {
-    story.init(task, { tags: ["mcp", "vue"] });
+describe("React entry point — guardrails", () => {
+  it("tells you what you did wrong when hooks run outside a View", ({ task }) => {
+    story.init(task, { tags: ["mcp", "react"] });
 
     story.then("the error names the wrapper you forgot, not the missing context");
-    // Rendering claims for the Vue and Svelte entry points live in the
-    // component tier (real Chromium, real compiler). This is pure logic, so it
-    // stays here where it costs nothing.
-    // Vue composables run outside a component; React hooks must be rendered,
-    // or React's own "invalid hook call" fires before the guardrail does.
-    expect(() => useVueToolResult()).toThrow(/createMcpView/);
     expect(() => renderHook(() => useReactToolResult())).toThrow(/createMcpView/);
   });
 });

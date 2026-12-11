@@ -32,7 +32,7 @@ export async function createComposeServer(origin = "http://localhost:5199") {
       "The signed-in customer is cus_ada. Their orders: ord_77 (shipped), ord_81 (delivered).",
     styles: await readFile(new URL("host/design-system.css", root), "utf8"),
     imports: {
-      "mountly-compose": local("mountly-compose/dist/index.js"),
+      "mountly-compose": local("mountly-compose/dist/browser.js"),
       "@modelcontextprotocol/ext-apps": local(
         "@modelcontextprotocol/ext-apps/dist/src/app-with-deps.js",
       ),

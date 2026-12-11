@@ -33,9 +33,9 @@ In an inline module script in `<head>`, **before** any other module imports:
   <script type="module">
     import { installRuntime } from "https://cdn.jsdelivr.net/npm/mountly@0.1/dist/index.js";
     installRuntime({
-      react: "https://esm.sh/react@18",
-      reactDom: "https://esm.sh/react-dom@18",
-      reactDomClient: "https://esm.sh/react-dom@18/client",
+      react: "https://esm.sh/react@19",
+      reactDom: "https://esm.sh/react-dom@19",
+      reactDomClient: "https://esm.sh/react-dom@19/client",
     });
   </script>
   <!-- … rest of head … -->
@@ -51,10 +51,10 @@ A single `<script type="importmap" data-mountly-runtime>` element prepended to `
 ```json
 {
   "imports": {
-    "react": "https://esm.sh/react@18",
-    "react/jsx-runtime": "https://esm.sh/react@18/jsx-runtime",
-    "react-dom": "https://esm.sh/react-dom@18",
-    "react-dom/client": "https://esm.sh/react-dom@18/client"
+    "react": "https://esm.sh/react@19",
+    "react/jsx-runtime": "https://esm.sh/react@19/jsx-runtime",
+    "react-dom": "https://esm.sh/react-dom@19",
+    "react-dom/client": "https://esm.sh/react-dom@19/client"
   }
 }
 ```

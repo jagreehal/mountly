@@ -49,9 +49,9 @@ The two widget instances share one React copy because both import-map entries po
    <script type="importmap">
      {
        "imports": {
-         "react": "https://esm.sh/react@18.3.1",
-         "react/jsx-runtime": "https://esm.sh/react@18.3.1/jsx-runtime",
-         "react-dom/client": "https://esm.sh/react-dom@18.3.1/client",
+         "react": "https://esm.sh/react@19.2.8",
+         "react/jsx-runtime": "https://esm.sh/react@19.2.8/jsx-runtime",
+         "react-dom/client": "https://esm.sh/react-dom@19.2.8/client",
          "mountly": "https://cdn.jsdelivr.net/npm/mountly@1/dist/index.js",
          "mountly/elements": "https://cdn.jsdelivr.net/npm/mountly@1/dist/elements.js",
          "mountly/attach": "https://cdn.jsdelivr.net/npm/mountly@1/dist/attach.js",

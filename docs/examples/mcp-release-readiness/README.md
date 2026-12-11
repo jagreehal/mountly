@@ -1,11 +1,11 @@
 # MCP release-readiness view
 
-A production-shaped Vue example for the Mountly sweet spot: reuse a normal
+A production-shaped React example for the Mountly sweet spot: reuse a normal
 component as an MCP App, let Mountly build the self-contained `ui://` resource,
 and keep custom server behavior on the official MCP SDK primitives.
 
-The reusable component is [`src/ReleaseReadiness.vue`](src/ReleaseReadiness.vue).
-It knows nothing about MCP. [`src/McpReleaseReadiness.vue`](src/McpReleaseReadiness.vue)
+The reusable component is [`src/ReleaseReadiness.tsx`](src/ReleaseReadiness.tsx).
+It knows nothing about MCP. [`src/McpReleaseReadiness.tsx`](src/McpReleaseReadiness.tsx)
 adapts the tool result and calls the app-only decision tool.
 
 ## Verify
@@ -32,13 +32,13 @@ pnpm --filter mcp-release-readiness serve:stdio
 
 ## Why this architecture
 
-- **Mountly owns the view lifecycle and artifact build.** Vue remains Vue; the
+- **Mountly owns the view lifecycle and artifact build.** React remains React; the
   output is one sandbox-ready HTML resource.
 - **The server remains explicit.** Custom transports, authentication, storage,
   and deployment policy can be added without going through a Mountly server
   abstraction.
 - **The component remains reusable.** A normal web application can import
-  `ReleaseReadiness.vue` and pass a `report` prop directly.
+  `ReleaseReadiness.tsx` and pass a `report` prop directly.
 - **The model still gets text.** Both handlers return meaningful `content`
   alongside `structuredContent`.
 
@@ -58,7 +58,7 @@ pnpm --filter mcp-release-readiness dev:mcp
 staging and production reports come from `releaseReport()` rather than a
 hardcoded sample.
 
-For a direct, non-MCP rendering of the reusable Vue component:
+For a direct, non-MCP rendering of the reusable component:
 
 ```bash
 pnpm --filter mcp-release-readiness dev

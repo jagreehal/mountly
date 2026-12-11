@@ -19,8 +19,8 @@ Use an [import map](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/
 <script type="importmap">
   {
     "imports": {
-      "react": "https://esm.sh/react@18.3.1",
-      "react-dom/client": "https://esm.sh/react-dom@18.3.1/client",
+      "react": "https://esm.sh/react@19.2.8",
+      "react-dom/client": "https://esm.sh/react-dom@19.2.8/client",
       "mountly": "/packages/mountly/dist/index.js",
       "mountly/elements": "/packages/mountly/dist/elements.js",
       "mountly/attach": "/packages/mountly/dist/attach.js",

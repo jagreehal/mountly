@@ -26,16 +26,15 @@ Build output must exist under `packages/mountly/dist/` and each example widget�
 6. **`pokemon-kitchen-sink/`** — Stress-test of triggers, prefetch, custom elements, analytics. For **deep dives**, not first-day onboarding. Vite dev server on **port 5178** (distinct from `plain-html` so they can run side-by-side).
 7. **`mcp-app-demo/`** — Advanced MCP Apps **protocol harness** (not the greenfield starter). Prefer `npx mountly-mcp create` for new apps. See [mcp-app-demo/README.md](mcp-app-demo/README.md) and [Canonical MCP examples](https://mountly.dev/mcp-apps/examples/).
 8. **`mcp-generative-demo/`** — **Advanced** generative UI (`mountly-mcp/json-render`). Not the MCP Apps happy path. See [mcp-generative-demo/README.md](mcp-generative-demo/README.md).
-9. **`json-render-mcp/`** — **Advanced** minimal `createJsonRenderMcpApp` example. See [json-render-mcp/README.md](json-render-mcp/README.md).
-10. **`mcp-release-readiness/`** — Production-shaped Vue MCP App (canonical Vite + View path): a reusable component, Mountly's Vite resource build, and an app-only decision action. Closest in-repo match to `mountly-mcp create`. See [mcp-release-readiness/README.md](mcp-release-readiness/README.md).
-11. **`mcp-chatgpt-plugin/`**: ChatGPT Plugin Extensions (sidebar and `.log` file viewer entrypoints on one View) plus an MCP 2.0 **Events** server built on `mountly-mcp/events`. See [mcp-chatgpt-plugin/README.md](mcp-chatgpt-plugin/README.md).
-12. **`multi-vertical-host/`** — Manifest-driven multi-team host: `installPlatformRuntime`, `defineMountlyFeatureFromManifest`, `mountly/contracts` bus. See [multi-vertical-host/README.md](multi-vertical-host/README.md) and [docs/micro-frontends.md](../docs/micro-frontends.md). Read [Choosing an architecture](https://jagreehal.github.io/mountly/getting-started/choosing-an-architecture/) first — this is Stage 3, not the default starting point.
+9. **`mcp-release-readiness/`** — Production-shaped React MCP App (canonical Vite + View path): a reusable component, Mountly's Vite resource build, and an app-only decision action. Closest in-repo match to `mountly-mcp create`. See [mcp-release-readiness/README.md](mcp-release-readiness/README.md).
+10. **`mcp-chatgpt-plugin/`**: ChatGPT Plugin Extensions (sidebar and `.log` file viewer entrypoints on one View) plus an MCP 2.0 **Events** server built on `mountly-mcp/events`. See [mcp-chatgpt-plugin/README.md](mcp-chatgpt-plugin/README.md).
+11. **`multi-vertical-host/`** — Manifest-driven multi-team host: `installPlatformRuntime`, `defineMountlyFeatureFromManifest`, `mountly/contracts` bus. See [multi-vertical-host/README.md](multi-vertical-host/README.md) and [docs/micro-frontends.md](../docs/micro-frontends.md). Read [Choosing an architecture](https://jagreehal.github.io/mountly/getting-started/choosing-an-architecture/) first — this is Stage 3, not the default starting point.
 
-13. **`platform-embed/`** — Product A widget embedded in another team's platform shell (Stage 2). No Module Federation. See [platform-embed/README.md](platform-embed/README.md).
+12. **`platform-embed/`** — Product A widget embedded in another team's platform shell (Stage 2). No Module Federation. See [platform-embed/README.md](platform-embed/README.md).
 
-14. **`vite-host-import/`** — Vite React host with federation-style `import("demo-widget")` via `mountlyHostPlugin`, plus auto-generated remote typings from built vertical fragments. See [vite-host-import/README.md](vite-host-import/README.md).
+13. **`vite-host-import/`** — Vite React host with federation-style `import("demo-widget")` via `mountlyHostPlugin`, plus auto-generated remote typings from built vertical fragments. See [vite-host-import/README.md](vite-host-import/README.md).
 
-15. **`vite-host-remotes-url/`** — Vite host that declares a remote by **published URL** (`remotes: { "demo-widget": url }`); the host fetches the remote's fragment from that URL to auto-wire the import map + types. See [vite-host-remotes-url/README.md](vite-host-remotes-url/README.md). Proven by [`tests/vite-host-remotes-url.spec.ts`](../tests/vite-host-remotes-url.spec.ts).
+14. **`vite-host-remotes-url/`** — Vite host that declares a remote by **published URL** (`remotes: { "demo-widget": url }`); the host fetches the remote's fragment from that URL to auto-wire the import map + types. See [vite-host-remotes-url/README.md](vite-host-remotes-url/README.md). Proven by [`tests/vite-host-remotes-url.spec.ts`](../tests/vite-host-remotes-url.spec.ts).
 
 Widget source packages live alongside hosts: **`payment-breakdown`**, **`image-lightbox`**, **`signup-card`**, **`product-a-widget`** under `docs/examples/<name>/`.
 
@@ -49,7 +48,7 @@ Widget source packages live alongside hosts: **`payment-breakdown`**, **`image-l
 
 20. **`mixed-embed/`** — The same build with React, Vue and Svelte components side by side and **no compiler plugin configured**; each framework loads only when one of its elements connects. See [mixed-embed/README.md](mixed-embed/README.md).
 
-21. **`ai-compose/`**: a model composes one page from four teams' custom elements, using the `custom-elements.json` each team's embed build publishes (JSDoc, prop schemas and slots). The page streams, edits in place, and runs inside an MCP host. Needs Ollama or a hosted model. See [ai-compose/README.md](ai-compose/README.md).
+21. **`ai-compose/`**: a model composes one page from four teams' custom elements, using the `custom-elements.json` each team's embed build publishes (JSDoc, prop schemas and slots). The page is a json-render spec. It edits in place and runs inside an MCP host. `host/page.html` renders a saved page with no model. See [ai-compose/README.md](ai-compose/README.md).
 
 ## Run commands and ports
 
@@ -65,7 +64,6 @@ Each example has its own dedicated port, so they all run side-by-side without co
 | `pokemon-kitchen-sink` (Vite)         | **5178** | `pnpm --filter pokemon-kitchen-sink dev`                                           | <http://localhost:5178/>                                            |
 | `mcp-app-demo` (CLI verify)           | N/A      | `pnpm --filter mcp-app-demo verify`                                                | CLI output                                                          |
 | `mcp-generative-demo` (CLI verify)    | N/A      | `pnpm --filter mcp-generative-demo verify`                                         | CLI output                                                          |
-| `json-render-mcp` (CLI verify)        | N/A      | `pnpm --filter json-render-mcp-example verify`                                     | CLI output                                                          |
 | `mcp-release-readiness` (CLI verify)  | N/A      | `pnpm --filter mcp-release-readiness verify`                                       | CLI output                                                          |
 | `mcp-chatgpt-plugin` (CLI verify)     | N/A      | `pnpm --filter mcp-chatgpt-plugin verify`                                          | CLI output                                                          |
 | `multi-vertical-host` (static)        | **5182** | `cd docs/examples/multi-vertical-host && pnpm dev`                                 | <http://localhost:5182/docs/examples/multi-vertical-host/>          |

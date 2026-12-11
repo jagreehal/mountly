@@ -55,9 +55,9 @@ Widgets use their `peer` entry (external React). Host supplies React once via th
 <script type="importmap">
   {
     "imports": {
-      "react": "https://esm.sh/react@18.3.1",
-      "react/jsx-runtime": "https://esm.sh/react@18.3.1/jsx-runtime",
-      "react-dom/client": "https://esm.sh/react-dom@18.3.1/client",
+      "react": "https://esm.sh/react@19.2.8",
+      "react/jsx-runtime": "https://esm.sh/react@19.2.8/jsx-runtime",
+      "react-dom/client": "https://esm.sh/react-dom@19.2.8/client",
       "mountly": "/packages/mountly/dist/index.js",
       "mountly/attach": "/packages/mountly/dist/attach.js",
       "mountly/elements": "/packages/mountly/dist/elements.js",
@@ -98,9 +98,9 @@ If you publish the widget to a CDN like jsDelivr, the import map entries become 
       "mountly/adapter": "https://cdn.jsdelivr.net/npm/mountly@1/dist/adapter.js",
       "mountly-react": "https://cdn.jsdelivr.net/npm/mountly-react@1/dist/index.js",
       "payment-breakdown": "https://cdn.jsdelivr.net/npm/payment-breakdown@1/dist/peer.js",
-      "react": "https://esm.sh/react@18.3.1",
-      "react/jsx-runtime": "https://esm.sh/react@18.3.1/jsx-runtime",
-      "react-dom/client": "https://esm.sh/react-dom@18.3.1/client"
+      "react": "https://esm.sh/react@19.2.8",
+      "react/jsx-runtime": "https://esm.sh/react@19.2.8/jsx-runtime",
+      "react-dom/client": "https://esm.sh/react-dom@19.2.8/client"
     }
   }
 </script>

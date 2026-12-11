@@ -6,7 +6,7 @@ export interface AddArgs {
   name: string;
   entry?: string;
   uri?: string;
-  framework?: "react" | "vue" | "svelte" | "vanilla";
+  framework?: "react" | "vanilla";
   config?: string;
 }
 
@@ -39,11 +39,11 @@ export function parseAddArgs(argv: ReadonlyArray<string>): AddArgs {
     else if (arg === "--uri") args.uri = next();
     else if (arg === "--framework" || arg === "-f") {
       const value = next();
-      if (!["react", "vue", "svelte", "vanilla"].includes(value)) {
+      if (!["react", "vanilla"].includes(value)) {
         throw cliError(
           CLI_ERROR_CODES.UNKNOWN_OPTION,
           `framework "${value}" not supported`,
-          "Use: react | vue | svelte | vanilla",
+          "Use: react | vanilla",
         );
       }
       args.framework = value as AddArgs["framework"];
@@ -67,8 +67,6 @@ function detectFramework(cwd: string): NonNullable<AddArgs["framework"]> {
     devDependencies?: Record<string, string>;
   };
   const deps = { ...pkg.dependencies, ...pkg.devDependencies };
-  if (deps.vue || deps["mountly-vue"]) return "vue";
-  if (deps.svelte || deps["mountly-svelte"]) return "svelte";
   if (deps.react) return "react";
   return "vanilla";
 }
@@ -126,20 +124,6 @@ function ${componentName}() {
 createMcpView(${componentName});
 `;
   }
-  if (framework === "vue") {
-    return `import { createMcpView } from "mountly-mcp/vue";
-import ${componentName} from "./${componentName}.vue";
-
-createMcpView(${componentName});
-`;
-  }
-  if (framework === "svelte") {
-    return `import { createMcpView } from "mountly-mcp/svelte";
-import ${componentName} from "./${componentName}.svelte";
-
-createMcpView(${componentName});
-`;
-  }
   return `import { publishMcpView, type McpViewProps } from "mountly-mcp";
 
 publishMcpView({
@@ -156,37 +140,6 @@ publishMcpView({
     el.innerHTML = "";
   },
 });
-`;
-}
-
-function vueComponent(componentName: string): string {
-  return `<script setup lang="ts">
-import { computed } from "vue";
-import { useToolResult } from "mountly-mcp/vue";
-
-const result = useToolResult<{ structuredContent?: { title?: string } }>();
-const title = computed(() => result.value?.structuredContent?.title ?? "${componentName}");
-</script>
-
-<template>
-  <main style="font-family: system-ui; padding: 20px">
-    <h1>{{ title }}</h1>
-    <p>Edit this View — data comes from useToolResult().</p>
-  </main>
-</template>
-`;
-}
-
-function svelteComponent(componentName: string): string {
-  return `<script lang="ts">
-  let { toolResult } = $props();
-  const title = $derived(toolResult?.structuredContent?.title ?? "${componentName}");
-</script>
-
-<main style="font-family: system-ui; padding: 20px">
-  <h1>{title}</h1>
-  <p>Edit this View — toolResult arrives as a prop.</p>
-</main>
 `;
 }
 
@@ -263,12 +216,6 @@ export function addView(args: AddArgs, cwd = process.cwd()): void {
 
   mkdirSync(dirname(entryPath), { recursive: true });
   writeFileSync(entryPath, viewSource(framework, pascal));
-  if (framework === "vue") {
-    writeFileSync(join(dirname(entryPath), `${pascal}.vue`), vueComponent(pascal));
-  }
-  if (framework === "svelte") {
-    writeFileSync(join(dirname(entryPath), `${pascal}.svelte`), svelteComponent(pascal));
-  }
   writeFileSync(configPath, next);
 
   process.stdout.write(

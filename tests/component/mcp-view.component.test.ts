@@ -1,27 +1,25 @@
 import { expect, test, vi } from "vitest";
 import { McpViewClient, runBridge } from "../../packages/mcp-apps/src/bridge/index";
-import { createMcpView as createVueView } from "../../packages/mcp-apps/src/vue/index";
-import { createMcpView as createSvelteView } from "../../packages/mcp-apps/src/svelte/index";
+import { createMcpView } from "../../packages/mcp-apps/src/react/index";
 import type { AdapterOptions } from "mountly/adapter";
-import VueQuote from "./fixtures/Quote.vue";
-import SvelteQuote from "./fixtures/Quote.svelte";
+import { Quote } from "./fixtures/Quote";
 
 /**
- * COMPONENT TIER — rendering claims for the framework entry points.
+ * COMPONENT TIER — rendering claims for the React entry point.
  *
- * Two things put these here rather than in the jsdom tier:
- *
- * 1. Single-file components need their compiler. `.svelte` and `.vue` are only
- *    testable at all inside a Vite pipeline, which is what makes the Svelte
- *    entry point provable instead of merely typed.
- * 2. "The styles actually applied" is a claim about a CSS engine.
- *    `getComputedStyle` in jsdom does not resolve stylesheet rules the way a
- *    browser does, so asserting it there proves less than production.
+ * These are here rather than in the jsdom tier because "the styles actually
+ * applied" is a claim about a CSS engine. `getComputedStyle` in jsdom does not
+ * resolve stylesheet rules the way a browser does, so asserting it there proves
+ * less than production.
  *
  * Claims that are pure logic — which notifications the bridge acts on, whether
  * a display mode gets requested — stay in the jsdom tier, which runs in
  * milliseconds. Nothing is proved twice.
  */
+
+const STYLED: AdapterOptions = {
+  styles: "[data-testid='quote'] { color: rgb(0, 128, 0); }",
+};
 
 async function mountView(
   view: Parameters<typeof runBridge>[0]["view"],
@@ -52,8 +50,8 @@ function total(root: ParentNode): string {
   return root.querySelector("[data-testid='total']")?.textContent?.trim() ?? "";
 }
 
-test("a Vue View renders tool-result, with its stylesheet really applied", async () => {
-  const { container } = await mountView(createVueView(VueQuote));
+test("a View renders tool-result, with its stylesheet really applied", async () => {
+  const { container } = await mountView(createMcpView(Quote, STYLED));
 
   await vi.waitFor(() => expect(total(container)).toContain("99"));
   expect(total(container)).toContain("USD");
@@ -63,23 +61,13 @@ test("a Vue View renders tool-result, with its stylesheet really applied", async
 });
 
 test("a second tool-result updates the same instance rather than remounting", async () => {
-  const { app, container } = await mountView(createVueView(VueQuote));
+  const { app, container } = await mountView(createMcpView(Quote));
   await vi.waitFor(() => expect(total(container)).toContain("99"));
 
   emitToolResult(app, { structuredContent: { total: 12, currency: "GBP" } });
 
   await vi.waitFor(() => expect(total(container)).toContain("12"));
   expect(container.querySelectorAll("[data-testid='quote']").length).toBe(1);
-});
-
-test("a Svelte View renders tool-result from props, with its stylesheet really applied", async () => {
-  const { container } = await mountView(createSvelteView(SvelteQuote));
-
-  await vi.waitFor(() => expect(total(container)).toContain("99"));
-  expect(total(container)).toContain("USD");
-
-  const section = quote(container) as HTMLElement;
-  expect(getComputedStyle(section).color).toBe("rgb(0, 0, 255)");
 });
 
 // Host-context propagation is NOT tested here. The bridge reads it from
@@ -92,11 +80,7 @@ test("shadow: true isolates the View from page styles", async () => {
   leak.textContent = "[data-testid='quote'] { color: rgb(255, 0, 0); }";
   document.head.appendChild(leak);
 
-  const options: AdapterOptions = {
-    shadow: true,
-    styles: "[data-testid='quote'] { color: rgb(0, 128, 0); }",
-  };
-  const { container } = await mountView(createVueView(VueQuote, options));
+  const { container } = await mountView(createMcpView(Quote, { ...STYLED, shadow: true }));
 
   await vi.waitFor(() => expect(container.shadowRoot).not.toBeNull());
   const shadow = container.shadowRoot as ShadowRoot;

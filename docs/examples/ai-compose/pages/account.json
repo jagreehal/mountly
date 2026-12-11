@@ -1,0 +1,76 @@
+{
+  "root": "page",
+  "elements": {
+    "page": {
+      "type": "ui-stack",
+      "props": {},
+      "children": ["summary", "tickets", "invoices", "invoice"]
+    },
+    "summary": {
+      "type": "ui-grid",
+      "props": {},
+      "children": ["balance", "order"]
+    },
+    "balance": {
+      "type": "billing-balance-card",
+      "props": {
+        "customer-id": {
+          "$state": "/customerId"
+        }
+      },
+      "children": []
+    },
+    "order": {
+      "type": "shipping-order-tracker",
+      "props": {
+        "order-id": {
+          "$state": "/latestOrderId"
+        }
+      },
+      "children": []
+    },
+    "tickets": {
+      "type": "support-ticket-list",
+      "props": {
+        "customer-id": {
+          "$state": "/customerId"
+        },
+        "open-only": true
+      },
+      "children": []
+    },
+    "invoices": {
+      "type": "billing-invoice-list",
+      "props": {
+        "customer-id": {
+          "$state": "/customerId"
+        },
+        "limit": 5
+      },
+      "on": {
+        "pick-invoice": {
+          "action": "setState",
+          "params": {
+            "statePath": "/invoiceId",
+            "value": {
+              "$state": "/event/invoiceId"
+            }
+          }
+        }
+      },
+      "children": []
+    },
+    "invoice": {
+      "type": "billing-invoice-detail",
+      "props": {
+        "invoice-id": {
+          "$state": "/invoiceId"
+        }
+      },
+      "visible": {
+        "$state": "/invoiceId"
+      },
+      "children": []
+    }
+  }
+}

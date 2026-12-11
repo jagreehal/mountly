@@ -179,6 +179,88 @@ describe("useOpenAIExtensions", () => {
     expect(result.current).toBe(first);
   });
 
+  it("runs every host call the official extensions make", async ({ task }) => {
+    story.init(task, { tags: ["mcp", "openai", "react"] });
+    const { useOpenAIExtensions } =
+      await import("../packages/mcp-apps/src/react/openai-extensions");
+
+    story.given("a connected View whose host supports every OpenAI extension");
+    const app = new McpViewClient({ name: "test", version: "0" }, {}, { autoResize: false });
+    const experimental = {
+      "openai/files": {},
+      "openai/message": {},
+      "openai/modelContext": {},
+      "openai/resource": {},
+    };
+    const results: Record<string, unknown> = {
+      "ui/initialize": { hostCapabilities: { experimental }, hostContext: {} },
+      "resources/read": { contents: [] },
+      "openai/resources/write": { outcome: "saved", etag: "2" },
+    };
+    const silent = new Set<string>();
+    const posted: Array<{ id?: number; method: string; params?: Record<string, unknown> }> = [];
+    await app.connect({
+      postMessage(message: (typeof posted)[number]) {
+        posted.push(message);
+        if (message.id === undefined || silent.has(message.method)) return;
+        const result = results[message.method] ?? {};
+        queueMicrotask(() => app.handleMessage({ jsonrpc: "2.0", id: message.id, result }));
+      },
+    } as unknown as Window);
+    const value: McpContextValue = { app };
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(McpContext.Provider, { value }, children);
+    const { files, message, modelContext, resources } = renderHook(() => useOpenAIExtensions(), {
+      wrapper,
+    }).result.current;
+    const uri = "file:///a.txt";
+
+    story.then("each one reaches the host and returns its checked result");
+    await files!.open("/a.txt");
+    await message!.send({ role: "user", content: [{ type: "text", text: "hi" }] });
+    await modelContext!.update({ structuredContent: { a: 1 } });
+    await resources!.read({ uri });
+    await resources!.subscribe({ uri });
+    await resources!.unsubscribe({ uri });
+    expect(await resources!.write(uri, { text: "b" })).toEqual({ outcome: "saved", etag: "2" });
+    expect(posted.map((m) => m.method).slice(2)).toEqual([
+      "openai/files/open",
+      "ui/message",
+      "ui/update-model-context",
+      "resources/read",
+      "resources/subscribe",
+      "resources/unsubscribe",
+      "openai/resources/write",
+    ]);
+    results["openai/resources/write"] = { outcome: "unknown" };
+    await expect(resources!.write(uri, { text: "b" })).rejects.toThrow();
+
+    story.then("a resource update reaches its handlers until they unsubscribe");
+    const updates: string[] = [];
+    const remove = resources!.addUpdateHandler((update) => void updates.push(update.params.uri));
+    const update = { jsonrpc: "2.0", method: "notifications/resources/updated", params: { uri } };
+    app.handleMessage(update);
+    await Promise.resolve();
+    remove();
+    app.handleMessage(update);
+    await Promise.resolve();
+    expect(updates).toEqual([uri]);
+
+    story.then("a caller can cancel or time out a call the host never answers");
+    silent.add("resources/read");
+    const abort = new AbortController();
+    const read = resources!.read({ uri }, { signal: abort.signal });
+    abort.abort(new Error("left the page"));
+    await expect(read).rejects.toThrow("left the page");
+    const { id } = posted.filter((m) => m.method === "resources/read").at(-1)!;
+    expect(posted.at(-1)).toMatchObject({
+      method: "notifications/cancelled",
+      params: { requestId: id },
+    });
+    await expect(resources!.read({ uri }, { timeout: 1 })).rejects.toThrow(/timed out/);
+    await app.close();
+  });
+
   it("throws outside createMcpView", async ({ task }) => {
     story.init(task, { tags: ["mcp", "openai", "react"] });
     const { useOpenAIExtensions } =

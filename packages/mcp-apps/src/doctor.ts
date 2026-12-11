@@ -135,10 +135,7 @@ function sourceFiles(dir: string): string[] {
     }
     const path = join(dir, entry.name);
     if (entry.isDirectory()) out.push(...sourceFiles(path));
-    else if (
-      /\.(?:[cm]?[jt]sx?|vue|svelte)$/.test(entry.name) &&
-      !/\.(?:test|spec)\./.test(entry.name)
-    ) {
+    else if (/\.[cm]?[jt]sx?$/.test(entry.name) && !/\.(?:test|spec)\./.test(entry.name)) {
       out.push(path);
     }
   }
@@ -263,11 +260,11 @@ export function runDoctor(cwd = process.cwd()): DoctorReport {
         const reactMajor = Number((reactPkg.version ?? "0").split(".")[0]);
         checks.push({
           id: "react",
-          ok: reactMajor >= 18,
+          ok: reactMajor >= 19,
           detail:
-            reactMajor >= 18
+            reactMajor >= 19
               ? `React ${reactPkg.version} (ok)`
-              : `React ${reactPkg.version} is below 18. mountly-mcp/react and mountly-react need createRoot, from React 18.`,
+              : `React ${reactPkg.version} is below 19. mountly-mcp/react and mountly-react support React 19 only.`,
         });
       }
     }

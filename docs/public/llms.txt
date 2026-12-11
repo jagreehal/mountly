@@ -6,7 +6,7 @@ or `modelcontextprotocol/ext-apps` for greenfield Views.
 ## Commands
 
 ```bash
-npx mountly-mcp create my-app --framework react   # vue | svelte | vanilla
+npx mountly-mcp create my-app --framework react   # or vanilla
 cd my-app && pnpm install && pnpm dev
 pnpm verify
 pnpm exec mountly-mcp verify --strict --render
@@ -16,7 +16,7 @@ npx mountly-mcp doctor
 
 ## APIs
 
-- `createMcpView` from `mountly-mcp/react` | `/vue` | `/svelte` (vanilla: `publishMcpView`)
+- `createMcpView` from `mountly-mcp/react` (vanilla: `publishMcpView`)
 - `mountlyMcpViews({ apps })` from `mountly-mcp/vite`
 - `readMcpAppManifest("dist/mountly-mcp.manifest.json")` from `mountly-mcp/artifact`
 - `registerMcpApps(server, { views, tools })` from `mountly-mcp/server` (before `connect`)

@@ -47,24 +47,36 @@ const host = await startDevHost({
   callTool: (name, args) => client.callTool({ name, arguments: args }),
   fixtures: {
     "Charged twice": {
-      page: {
-        tag: "ui-stack",
-        children: [
-          {
-            tag: "cases-case-panel",
-            attrs: { heading: "Charged twice this month" },
-            children: [
-              { tag: "billing-invoice-list", attrs: { "customer-id": "cus_ada", status: "all" } },
-              { tag: "support-contact-card", attrs: { topic: "Talk to billing" }, slot: "actions" },
-            ],
+      spec: {
+        root: "page",
+        elements: {
+          page: { type: "ui-stack", props: {}, children: ["case"] },
+          case: {
+            type: "cases-case-panel",
+            props: { heading: "Charged twice this month" },
+            children: ["invoices"],
+            slots: { actions: ["contact"] },
           },
-        ],
+          invoices: {
+            type: "billing-invoice-list",
+            props: { "customer-id": "cus_ada", status: "all" },
+            children: [],
+          },
+          contact: {
+            type: "support-contact-card",
+            props: { topic: "Talk to billing" },
+            children: [],
+          },
+        },
       },
     },
     "Where's my parcel": {
-      page: {
-        tag: "ui-stack",
-        children: [{ tag: "shipping-order-tracker", attrs: { "order-id": "ord_77" } }],
+      spec: {
+        root: "page",
+        elements: {
+          page: { type: "ui-stack", props: {}, children: ["order"] },
+          order: { type: "shipping-order-tracker", props: { "order-id": "ord_77" }, children: [] },
+        },
       },
     },
   },

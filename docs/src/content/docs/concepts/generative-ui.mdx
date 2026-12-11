@@ -9,6 +9,13 @@ import { exampleUrl } from "../../../lib/example-urls.ts";
 Most MCP Apps should start with [`mountly-mcp create`](/mountly/mcp-apps/) and
 `createMcpView`. `mountly-mcp/json-render` is optional. Use it when an agent
 **emits the UI structure**, not only the data.
+
+Composing from widgets that other teams build and deploy? Use
+[Composing pages](/mountly/concepts/composing-pages/) instead. It reads the
+json-render catalog from what they publish, and works with or without a model.
+
+For a json-render tool without a Mountly View, use
+[`@json-render/mcp`](https://json-render.dev) directly.
 :::
 
 `mountly-mcp/json-render` is the **generative UI** path for Mountly MCP. An AI emits a UI spec

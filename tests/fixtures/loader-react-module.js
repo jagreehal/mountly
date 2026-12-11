@@ -1,4 +1,4 @@
-import { createElement } from "https://esm.sh/react@18";
+import { createElement } from "https://esm.sh/react@19";
 import { createWidget } from "/packages/adapters/mountly-react/dist/index.js";
 
 const View = (props) =>
