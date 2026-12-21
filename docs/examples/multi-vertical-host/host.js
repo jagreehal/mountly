@@ -5,7 +5,7 @@ const manifest = await bootstrapMountly("/docs/examples/multi-vertical-host/mani
 });
 
 // Bare specifiers resolve now that bootstrap installed the import map.
-const { createPlatformBus } = await import("mountly/contracts");
+const { createTypedPlatformBus } = await import("mountly/contracts");
 const { defineMountlyFeature, registerCustomElement } = await import("mountly/elements");
 
 for (const vertical of manifest.verticals ?? []) {
@@ -48,7 +48,16 @@ defineMountlyFeature({
   ),
 });
 
-const bus = createPlatformBus();
+const isPaymentSelected = (p) =>
+  typeof p?.paymentId === "string" &&
+  typeof p.amount === "number" &&
+  typeof p.currency === "string";
+const isCartUpdated = (p) =>
+  typeof p?.itemCount === "number" && typeof p.total === "number" && typeof p.currency === "string";
+
+const bus = createTypedPlatformBus({
+  validators: { "payment:selected": isPaymentSelected, "cart:updated": isCartUpdated },
+});
 const logEl = document.getElementById("bus-log");
 const lines = [];
 

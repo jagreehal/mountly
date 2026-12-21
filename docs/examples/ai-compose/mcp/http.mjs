@@ -2,7 +2,8 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname } from "node:path";
 import { pathToFileURL } from "node:url";
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { createMcpHandler } from "@modelcontextprotocol/server";
+import { toNodeHandler } from "@modelcontextprotocol/node";
 import { createComposeServer } from "./server.mjs";
 
 const root = new URL("../", import.meta.url);
@@ -12,18 +13,17 @@ const BUILT =
 
 /** Stateless Streamable HTTP at /mcp, with the teams' embeds on the same origin. */
 export function serveHttp(port = 8790) {
+  // A new server for each request, its embed URLs on the origin the request came to.
+  const mcp = toNodeHandler(
+    createMcpHandler(({ requestInfo }) => {
+      const proto = requestInfo.headers.get("x-forwarded-proto") ?? "http";
+      return createComposeServer(`${proto}://${requestInfo.headers.get("host")}`);
+    }),
+  );
   const http = createServer(async (req, res) => {
     const { pathname } = new URL(req.url, "http://x");
     try {
-      if (pathname === "/mcp") {
-        const proto = req.headers["x-forwarded-proto"] ?? "http";
-        const server = await createComposeServer(`${proto}://${req.headers.host}`);
-        const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
-        res.on("close", () => void server.close());
-        await server.connect(transport);
-        await transport.handleRequest(req, res);
-        return;
-      }
+      if (pathname === "/mcp") return await mcp(req, res);
       if (!BUILT.test(pathname)) return res.writeHead(404).end();
       const file = await readFile(new URL(`.${pathname}`, root));
       res.writeHead(200, {

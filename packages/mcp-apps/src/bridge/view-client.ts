@@ -4,6 +4,7 @@
  * ships no ext-apps code.
  */
 import type {
+  App,
   McpUiAppCapabilities,
   McpUiDownloadFileRequest,
   McpUiDownloadFileResult,
@@ -32,10 +33,9 @@ import type {
   Implementation,
   ListResourcesRequest,
   ListResourcesResult,
-  LoggingMessageNotification,
   ReadResourceRequest,
   ReadResourceResult,
-} from "@modelcontextprotocol/sdk/types.js";
+} from "@modelcontextprotocol/client";
 
 import { MCP_APPS_PROTOCOL_VERSION } from "../schema.js";
 
@@ -239,7 +239,11 @@ export class McpViewClient {
     ) as Promise<McpUiRequestDisplayModeResult>;
   }
 
-  async sendLog(params: Params<LoggingMessageNotification>): Promise<void> {
+  /**
+   * MCP Apps keeps `notifications/message` as the View-to-host log channel;
+   * the 2026-07-28 deprecation of MCP logging (SEP-2577) covers server logs.
+   */
+  async sendLog(params: Parameters<App["sendLog"]>[0]): Promise<void> {
     this.#notify("notifications/message", params);
   }
 

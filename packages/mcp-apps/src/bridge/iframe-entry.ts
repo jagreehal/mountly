@@ -5,7 +5,6 @@
  * Spawns the ext-apps App, connects it via PostMessageTransport, and drives
  * the View lifecycle through `runBridge`.
  */
-import type { McpUiDisplayMode } from "@modelcontextprotocol/ext-apps";
 import { runBridge } from "./index.js";
 import { getPublishedMcpView, MCP_VIEW_GLOBAL_KEY } from "../publish.js";
 
@@ -15,9 +14,6 @@ const awaitToolResult =
 const streamToolInput =
   (globalThis as { __mountlyMcpStreamToolInput__?: boolean }).__mountlyMcpStreamToolInput__ ??
   false;
-const availableDisplayModes = (
-  globalThis as { __mountlyMcpAvailableDisplayModes__?: ReadonlyArray<McpUiDisplayMode> }
-).__mountlyMcpAvailableDisplayModes__ ?? ["inline"];
 const appInfo = (globalThis as { __mountlyMcpAppInfo__?: { name: string; version: string } })
   .__mountlyMcpAppInfo__;
 
@@ -37,7 +33,6 @@ const bridge = runBridge({
   container,
   awaitToolResult,
   streamToolInput,
-  availableDisplayModes,
   appInfo,
   onTeardown: (handler) => {
     window.addEventListener("beforeunload", handler);

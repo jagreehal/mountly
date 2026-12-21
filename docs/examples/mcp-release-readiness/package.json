@@ -4,27 +4,28 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "vite build",
-    "dev": "vite --host 127.0.0.1 --port 5194 --strictPort",
+    "build": "vp build",
+    "dev": "vp dev --host 127.0.0.1 --port 5194 --strictPort",
     "dev:mcp": "mountly-mcp dev --server ./server.mjs",
     "typecheck": "tsc --noEmit",
     "verify": "pnpm run build && node ./verify.mjs",
     "serve:stdio": "pnpm run build && node ./serve-stdio.mjs"
   },
   "dependencies": {
-    "@modelcontextprotocol/ext-apps": "^1.7.5",
-    "@modelcontextprotocol/sdk": "^1.30.0",
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@modelcontextprotocol/ext-apps": "^2.2.0",
+    "@modelcontextprotocol/server": "^2.6.0",
     "mountly-mcp": "workspace:*",
-    "react": "^19.2.8",
-    "react-dom": "^19.2.8",
-    "zod": "^4.4.3"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^26.2.0",
-    "@types/react": "^19.2.18",
-    "@types/react-dom": "^19.2.4",
-    "@vitejs/plugin-react": "^6.1.1",
-    "typescript": "^7.0.2",
-    "vite": "^8.2.1"
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
   }
 }

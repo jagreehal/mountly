@@ -7,8 +7,6 @@
  * `ui/notifications/size-changed`.
  */
 import type {
-  McpUiAppCapabilities,
-  McpUiDisplayMode,
   McpUiToolInputNotification,
   McpUiToolInputPartialNotification,
   McpUiToolResultNotification,
@@ -41,8 +39,6 @@ export interface RunBridgeOptions {
    * needed) and are cleared once the complete `tool-input` lands.
    */
   streamToolInput?: boolean;
-  /** Display modes this view supports. Declared to the host during `ui/initialize`. */
-  availableDisplayModes?: ReadonlyArray<McpUiDisplayMode>;
   /** App identity sent during `ui/initialize`. */
   appInfo?: { name: string; version: string };
   /** Override for tests; defaults to `window.addEventListener('beforeunload', ...)`. */
@@ -82,15 +78,11 @@ export function runBridge(options: RunBridgeOptions): RunningBridge {
     container,
     awaitToolResult = true,
     streamToolInput = false,
-    availableDisplayModes = ["inline"],
     appInfo = { name: "mountly-mcp", version: "0.0.0" },
   } = options;
 
-  const appCapabilities: McpUiAppCapabilities = {
-    availableDisplayModes: [...availableDisplayModes],
-  };
-
-  const app = options.app ?? new McpViewClient(appInfo, appCapabilities);
+  // Display modes travel on the resource (`_meta.ui.availableDisplayModes`), not here.
+  const app = options.app ?? new McpViewClient(appInfo, {});
 
   let toolInput: McpUiToolInputNotification["params"] | undefined;
   let toolInputPartial: McpUiToolInputPartialNotification["params"] | undefined;

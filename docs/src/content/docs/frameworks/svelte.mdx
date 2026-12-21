@@ -1,9 +1,9 @@
 ---
 title: Svelte
-description: Use mountly-svelte to wrap a Svelte 4 or Svelte 5 component as a mountable widget.
+description: Use mountly-svelte to wrap a Svelte 5 component as a mountable widget.
 ---
 
-`mountly-svelte` is the Svelte adapter. It supports both Svelte 4 (legacy class component API) and Svelte 5 (functional component API), and auto-detects which one your component uses.
+`mountly-svelte` is the Svelte adapter. It supports Svelte 5.
 
 ## Install
 
@@ -11,9 +11,7 @@ description: Use mountly-svelte to wrap a Svelte 4 or Svelte 5 component as a mo
 pnpm add mountly mountly-svelte svelte
 ```
 
-## Svelte 4
-
-If you're on Svelte 4, the adapter detects the legacy class API and uses `new Component({ target, props })` internally. No extra setup.
+## Wrap a component
 
 ```ts title="signup-card.ts"
 import { createWidget } from "mountly-svelte";
@@ -22,21 +20,9 @@ import SignupCard from "./SignupCard.svelte";
 export default createWidget(SignupCard);
 ```
 
+The adapter imports `"svelte"` on first mount and hands the component a tracked props object, so `update()` reaches every prop. You can pass `mount` and `unmount` from `"svelte"` to keep the first mount synchronous, at the cost of prop updates; see [Live updates](#live-updates).
+
 The Vite library build emits `dist/index.js` plus `dist/index.css` (Svelte's component styles, hashed). The adapter fetches the CSS when the host wires up `moduleUrl`; see "[On-demand lifecycle (zero-config)](#on-demand-lifecycle-zero-config)" below.
-
-## Svelte 5
-
-Svelte 5 components are plain functions. Pass `mount` and `unmount` from `"svelte"`:
-
-```ts title="signup-card.ts"
-import { createWidget } from "mountly-svelte";
-import { mount, unmount } from "svelte";
-import SignupCard from "./SignupCard.svelte";
-
-export default createWidget(SignupCard, { mount, unmount });
-```
-
-If you omit them, the adapter imports `"svelte"` itself. That works, at the cost of one promise hop on first mount.
 
 ## Mounting
 
@@ -71,9 +57,8 @@ Need to override? `loadModule` / `render` still work and trump the auto-derived 
 
 `feature.update()` patches props in place, so the component instance survives and its local state with it.
 
-- **Svelte 4**: the adapter calls `$set` on the instance.
-- **Svelte 5, adapter-loaded runtime**: the adapter hands Svelte a `$state`-tracked props object and assigns onto it. A prop the host drops clears to `undefined` rather than lingering from the last render.
-- **Svelte 5, your own `mount`/`unmount`**: there is no tracked object to patch, so the adapter assigns onto the mount handle. That reaches the component's exported bindings only. Omit `mount`/`unmount` if you want prop updates to flow.
+- **Adapter-loaded runtime**: the adapter hands Svelte a `$state`-tracked props object and assigns onto it. A prop the host drops clears to `undefined` rather than lingering from the last render.
+- **Your own `mount`/`unmount`**: there is no tracked object to patch, so the adapter assigns onto the mount handle. That reaches the component's exported bindings only. Omit `mount`/`unmount` if you want prop updates to flow.
 
 ## Common pitfalls
 

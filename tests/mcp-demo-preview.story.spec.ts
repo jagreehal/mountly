@@ -139,7 +139,7 @@ test.describe("mcp-app-demo preview", () => {
     expect(srcdoc).not.toContain("unsafe-eval");
 
     story.then("the origin the build declared survives the whole metadata path");
-    // buildMcpResource -> sidecar -> server resources/read -> host -> proxy CSP.
+    // buildMcpResource -> declaration -> server resources/read -> host -> proxy CSP.
     // Nothing below this tier can prove the declaration actually constrains the
     // view, and an undeclared origin must still be refused.
     expect(srcdoc).toContain("connect-src https://api.example.com");

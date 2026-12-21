@@ -12,15 +12,13 @@ const src = exampleUrl(path);
 ---
 
 <div class="live-example not-content">
-  {
-    title && (
-      <p class="live-example-header">
-        <a href={src} target="_blank" rel="noopener noreferrer">
-          {title} (opens in a new tab)
-        </a>
-      </p>
-    )
-  }
+  {title && (
+    <p class="live-example-header">
+      <a href={src} target="_blank" rel="noopener noreferrer">
+        {title} (opens in a new tab)
+      </a>
+    </p>
+  )}
   <iframe
     src={src}
     title={title ?? "Live example"}

@@ -1,12 +1,15 @@
 import { defineConfig } from "tsup";
+import sveltePlugin from "esbuild-svelte";
 
 export default defineConfig({
   entry: ["src/index.ts"],
   format: ["esm"],
-  dts: true,
+  // Declarations come from `tsc` in the build script: TypeScript 7 has no
+  // compiler API for tsup's dts step.
   clean: true,
   // CSS is imported as a string and handed to createWidget for shadow-root
   // injection - bundle it as text, not as a side-effect stylesheet.
   loader: { ".css": "text" },
+  esbuildPlugins: [sveltePlugin()],
   external: ["svelte", "mountly", "mountly-svelte"],
 });

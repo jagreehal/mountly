@@ -1,5 +1,6 @@
 import { createServer as createHttpServer } from "node:http";
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { createMcpHandler } from "@modelcontextprotocol/server";
+import { toNodeHandler } from "@modelcontextprotocol/node";
 import createServer from "./server.mjs";
 
 /**
@@ -8,11 +9,10 @@ import createServer from "./server.mjs";
  */
 const PORT = Number(process.env.PORT ?? 8787);
 
-createHttpServer(async (req, res) => {
+// A new server for each request.
+const mcp = toNodeHandler(createMcpHandler(createServer));
+
+createHttpServer((req, res) => {
   if (!req.url?.startsWith("/mcp")) return res.writeHead(404).end();
-  const server = await createServer();
-  const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
-  res.on("close", () => void server.close());
-  await server.connect(transport);
-  await transport.handleRequest(req, res);
+  void mcp(req, res);
 }).listen(PORT, () => console.error(`deploys MCP server on http://localhost:${PORT}/mcp`));

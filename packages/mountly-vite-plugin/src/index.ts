@@ -138,7 +138,7 @@ export function mountlyRemote(options: MountlyRemotePluginOptions): Plugin[] {
               formats: ["es"],
               fileName: (_format, entryName) => `${entryName}.js`,
             },
-            rollupOptions: { external: getFrameworkPeerExternals(framework) },
+            rolldownOptions: { external: getFrameworkPeerExternals(framework) },
           },
         };
       },
@@ -181,7 +181,6 @@ export function defineMountlyWidgetConfig(
   const peerExternals = getFrameworkPeerExternals(framework);
   const selfContainedExternals = getSelfContainedExternals(framework);
   const externalize = (externals: Array<string | RegExp>) => ({
-    rollupOptions: { external: externals },
     rolldownOptions: { external: externals },
   });
   const sharedBuild = {

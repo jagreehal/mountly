@@ -114,7 +114,7 @@ export function streamSpec(options: StreamSpecOptions): SpecStream {
     try {
       const stream = streamText({
         model,
-        system: catalog.prompt({ mode: "standalone" }),
+        instructions: catalog.prompt(),
         prompt: buildUserPrompt({ prompt, state }),
         temperature,
       });

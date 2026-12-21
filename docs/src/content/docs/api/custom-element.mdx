@@ -44,12 +44,10 @@ function defineMountlyFeature(input?: string | DefineMountlyFeatureOptions): voi
 interface DefineMountlyFeatureOptions {
   tagName?: string;
   source?: string;
-  moduleUrl?: string; // alias for source
   modules?: FeatureModuleManifest;
   aliases?: boolean | Record<string, string>;
   prefix?: string;
   scan?: boolean;
-  auto?: boolean; // alias for scan
   baseUrl?: string;
   resolveModuleUrl?: (moduleId: string) => string;
 }

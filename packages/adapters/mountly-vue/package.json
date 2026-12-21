@@ -36,12 +36,12 @@
   },
   "devDependencies": {
     "mountly": "^1.0.0",
-    "tsup": "^8.5.1",
-    "typescript": "^7.0.2",
-    "vue": "^3.5.41"
+    "tsup": "^9.0.0",
+    "typescript": "^7.1.2",
+    "vue": "^3.5.48"
   },
   "peerDependencies": {
-    "mountly": "^1.0.0",
+    "mountly": "^1.0.0 || ^2.0.0",
     "vue": "^3"
   }
 }

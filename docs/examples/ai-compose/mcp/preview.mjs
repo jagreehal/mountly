@@ -1,8 +1,7 @@
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { EXTENSION_ID, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 import { MCP_APPS_PROTOCOL_VERSION } from "mountly-mcp";
 import { startDevHost } from "mountly-mcp/dev";
@@ -28,21 +27,21 @@ const [resource] = (await client.readResource({ uri: tool._meta.ui.resourceUri }
 const dir = await mkdtemp(join(tmpdir(), "compose-view-"));
 const htmlPath = join(dir, "view.html");
 await writeFile(htmlPath, resource.text);
-await writeFile(
-  `${htmlPath}.meta.json`,
-  JSON.stringify({
-    protocolVersion: MCP_APPS_PROTOCOL_VERSION,
-    uri: resource.uri,
-    name: "show_page",
-    mimeType: resource.mimeType,
-    awaitToolResult: true,
-    displayModes: ["inline"],
-    _meta: resource._meta,
-  }),
-);
 
 const host = await startDevHost({
-  htmlPath,
+  artifact: {
+    name: "show_page",
+    uri: resource.uri,
+    htmlPath,
+    declaration: {
+      protocolVersion: MCP_APPS_PROTOCOL_VERSION,
+      uri: resource.uri,
+      name: "show_page",
+      mimeType: resource.mimeType,
+      awaitToolResult: true,
+      _meta: resource._meta,
+    },
+  },
   toolName: "show_page",
   callTool: (name, args) => client.callTool({ name, arguments: args }),
   fixtures: {

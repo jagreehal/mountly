@@ -2,17 +2,13 @@
 // file's URL via `moduleUrl` and the mountly-svelte adapter auto-fetches the
 // sibling .css file.
 import { createWidget } from "/packages/adapters/mountly-svelte/dist/index.js";
+import { mount, unmount } from "/tests/fixtures/svelte-runtime-stub.js";
 
-class HelloComponent {
-  constructor({ target, props }) {
-    this.el = document.createElement("span");
-    this.el.className = "styled-widget";
-    this.el.textContent = String(props?.msg ?? "");
-    target.appendChild(this.el);
-  }
-  $destroy() {
-    this.el?.remove();
-  }
+function HelloComponent(target, props) {
+  const el = document.createElement("span");
+  el.className = "styled-widget";
+  el.textContent = String(props?.msg ?? "");
+  target.appendChild(el);
 }
 
-export default createWidget(HelloComponent, { shadow: true });
+export default createWidget(HelloComponent, { mount, unmount, shadow: true });

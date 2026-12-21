@@ -11,7 +11,6 @@ const artifact = {
   name: "weather",
   uri: "ui://weather/view",
   htmlPath: "/tmp/weather.html",
-  metaPath: "/tmp/weather.html.meta.json",
   declaration: {},
 } as McpAppArtifact;
 

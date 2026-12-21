@@ -33,7 +33,10 @@ function assertUiUri(uri: string): void {
 export function emitMeta(input: EmitMetaInput): McpResourceDeclaration {
   assertUiUri(input.uri);
 
-  const ui: McpResourceDeclaration["_meta"]["ui"] = {};
+  // Hosts read the View's display modes from the resource before they render it.
+  const ui: McpResourceDeclaration["_meta"]["ui"] = {
+    availableDisplayModes: [...(input.displayModes ?? ["inline"])],
+  };
   if (input.csp) ui.csp = input.csp;
   if (input.permissions) ui.permissions = input.permissions;
   if (input.domain !== undefined) ui.domain = input.domain;
@@ -45,7 +48,6 @@ export function emitMeta(input: EmitMetaInput): McpResourceDeclaration {
     name: input.name,
     mimeType: MCP_APPS_MIME,
     awaitToolResult: input.awaitToolResult ?? true,
-    displayModes: input.displayModes ?? ["inline"],
     _meta: { ui },
   };
   if (input.openaiUi !== undefined) decl._meta["openai/ui"] = input.openaiUi;

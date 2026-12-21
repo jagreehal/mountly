@@ -27,7 +27,7 @@ export interface SandboxProxyHtmlOptions {
  *
  * This is the security boundary described in MCP Apps §8.4: it runs on an
  * origin distinct from the host, receives the view HTML over postMessage,
- * injects the CSP the sidecar declared, and relays messages.
+ * injects the CSP the View declared, and relays messages.
  */
 export function sandboxProxyHtml(
   hostOrigin: string,

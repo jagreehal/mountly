@@ -21,11 +21,11 @@ yarn add mountly
 
 ## Adapter for widget code
 
-| Framework | Package          | Notes                                                       |
-| --------- | ---------------- | ----------------------------------------------------------- |
-| React     | `mountly-react`  | React 19.                                                   |
-| Vue       | `mountly-vue`    | Vue 3.                                                      |
-| Svelte    | `mountly-svelte` | Auto-detects v4 (class) vs v5 (functional) component shape. |
+| Framework | Package          | Notes     |
+| --------- | ---------------- | --------- |
+| React     | `mountly-react`  | React 19. |
+| Vue       | `mountly-vue`    | Vue 3.    |
+| Svelte    | `mountly-svelte` | Svelte 5. |
 
 ```bash
 pnpm add mountly-react   # or mountly-vue, mountly-svelte
@@ -118,9 +118,9 @@ These are the versions exercised in CI and the example matrix:
 
 | Framework | Versions tested | Adapter package  |
 | --------- | --------------- | ---------------- |
-| React     | 18.x, 19.x      | `mountly-react`  |
+| React     | 19.x            | `mountly-react`  |
 | Vue       | 3.5.x           | `mountly-vue`    |
-| Svelte    | 4.x, 5.x        | `mountly-svelte` |
+| Svelte    | 5.x             | `mountly-svelte` |
 
 Peer builds expect the host import map to pin matching `react`, `react/jsx-runtime`, and `react-dom/client` entries. Run `mountly manifest validate` or `mountly doctor` before deploy.
 

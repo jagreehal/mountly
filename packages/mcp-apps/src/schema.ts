@@ -4,7 +4,6 @@
  */
 export const MCP_APPS_PROTOCOL_VERSION = "2026-01-26" as const;
 export const MCP_APPS_MIME = "text/html;profile=mcp-app" as const;
-export const RESOURCE_URI_META_KEY = "ui/resourceUri" as const;
 export const EXTENSION_ID = "io.modelcontextprotocol/ui" as const;
 
 export const MCP_APPS_URI_SCHEME = "ui://" as const;

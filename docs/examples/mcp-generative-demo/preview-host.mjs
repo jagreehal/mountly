@@ -32,7 +32,7 @@ await mkdir(SANDBOX_DIR, { recursive: true });
 // Build the real generative ui:// View (bundles src/view.tsx + bridge).
 const { built, cleanup } = await createDemoServer();
 const viewHtml = await readFile(built.htmlPath, "utf8");
-const viewMeta = JSON.parse(await readFile(`${built.htmlPath}.meta.json`, "utf8"));
+const viewMeta = built.declaration;
 await cleanup();
 
 // A REAL model-generated spec (Gemini) becomes the tool-result.
@@ -51,7 +51,7 @@ const hostIndex = `<!doctype html>
 <style>
   body { margin:0; font:14px/1.5 system-ui, sans-serif; background:#f6f7f9; color:#0b0c0f; display:grid; grid-template-rows:auto 1fr; }
   header { padding:16px 24px; border-bottom:1px solid #dcdfe5; }
-  header h1 { margin:0; font-size:15px; } header p { margin:4px 0 0; color:#5c6675; font-size:13px; }
+  header h1 { margin:0; font-size:20px; } header p { margin:4px 0 0; color:#5c6675; font-size:13px; }
   main { display:grid; grid-template-columns: minmax(420px,1fr) 360px; gap:20px; padding:24px; align-items:start; }
   iframe { width:100%; height:360px; border:1px solid #dcdfe5; border-radius:12px; background:#fff; }
   .panel { border:1px solid #dcdfe5; border-radius:12px; padding:14px; background:#fff; }

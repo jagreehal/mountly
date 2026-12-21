@@ -258,29 +258,29 @@ async function buildViteExamples() {
     NODE_ENV: "production",
   };
 
-  run("pnpm --filter mountly-demo exec vite build --base /mountly/examples/demo/", stagingEnv);
+  run("pnpm --filter mountly-demo exec vp build --base /mountly/examples/demo/", stagingEnv);
   stageViteDist("demo");
 
   run(
-    "pnpm --filter cross-framework-bus exec vite build --base /mountly/examples/cross-framework-bus/",
+    "pnpm --filter cross-framework-bus exec vp build --base /mountly/examples/cross-framework-bus/",
     stagingEnv,
   );
   stageViteDist("cross-framework-bus");
 
   run(
-    "pnpm --filter pokemon-kitchen-sink exec vite build --base /mountly/examples/pokemon-kitchen-sink/",
+    "pnpm --filter pokemon-kitchen-sink exec vp build --base /mountly/examples/pokemon-kitchen-sink/",
     stagingEnv,
   );
   stageViteDist("pokemon-kitchen-sink");
 
   run(
-    "pnpm --filter vite-host-import exec vite build --config remote/vite.config.ts --base /mountly/examples/vite-host-import/remote/dist/",
+    "pnpm --filter vite-host-import exec vp build --config remote/vite.config.ts --base /mountly/examples/vite-host-import/remote/dist/",
     stagingEnv,
   );
   stageRemoteDist();
 
   run(
-    "pnpm --filter vite-host-import exec vite build --base /mountly/examples/vite-host-import/",
+    "pnpm --filter vite-host-import exec vp build --base /mountly/examples/vite-host-import/",
     stagingEnv,
   );
   stageViteDist("vite-host-import");
@@ -295,7 +295,7 @@ async function buildViteExamples() {
         "--filter",
         "vite-host-remotes-url",
         "exec",
-        "vite",
+        "vp",
         "build",
         "--base",
         "/mountly/examples/vite-host-remotes-url/",

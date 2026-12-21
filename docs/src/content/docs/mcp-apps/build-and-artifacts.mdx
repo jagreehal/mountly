@@ -51,15 +51,12 @@ The default output is:
 dist/
 ├── mountly-mcp.manifest.json
 ├── weather_dashboard.html
-├── weather_dashboard.html.meta.json
-├── weather_settings.html
-└── weather_settings.html.meta.json
+└── weather_settings.html
 ```
 
-Each App artifact contains self-contained HTML plus its resource declaration.
-The per-View `.meta.json` file is transitional compatibility output. The App
-manifest is canonical: build, development, registration, and verification all
-consume the same identities and paths.
+Each View is one self-contained HTML file. The App manifest records every
+View's resource declaration and is the only contract: build, development,
+registration, and verification all consume the same identities and paths.
 
 App manifest paths are relative to the manifest, so the complete `dist`
 directory can move as one deployable unit. Do not edit generated declarations
@@ -74,13 +71,16 @@ Every View requires:
 - `uri`: unique protocol identity beginning with `ui://`.
 
 Resource options include `description`, `displayModes`, `prefersBorder`, `csp`,
-`permissions`, `awaitToolResult`, and `streamToolInput`. Declare external
+`permissions`, `awaitToolResult`, and `streamToolInput`. The build writes
+`displayModes` (default `["inline"]`) to the resource as
+`_meta.ui.availableDisplayModes`, which hosts read before they render the View. Declare external
 network, resource, frame, and base origins in `csp`; undeclared origins are
 blocked by a conforming host.
 
-Set an individual `output` to override a View's HTML path. Set `manifest: false`
-only when another system owns the artifact collection; it disables the
-canonical contract used by the Mountly CLI.
+Set an individual `output` to override a View's HTML path. `manifest: false`
+leaves no resource declaration on disk, so `mountly-mcp verify` and
+`readMcpAppManifest` cannot find the View, and a server cannot load it from the
+manifest. Set it only when another system owns the artifact collection.
 
 ## Web Workers
 
@@ -117,27 +117,12 @@ A string names a different path. See
 [Cloudflare Workers](/mountly/mcp-apps/production-integration/#cloudflare-workers)
 for the server side.
 
-## Single-View compatibility
-
-Existing projects can keep the original options and `vite build`:
-
-```ts
-mountlyMcpViews({
-  entry: "src/view.tsx",
-  uri: "ui://example/view",
-  name: "example_view",
-});
-```
-
-This still emits the View HTML, metadata, and default App manifest. Prefer the
-collection shape for new code so adding a second View is configuration-only.
-
 ## Other bundlers
 
 `mountly-mcp/build` exposes `buildMcpResource()` and
 `buildMcpResourceFromSource()` for build systems that cannot use the Vite
-plugin. `mountly-mcp/artifact` exposes `readMcpAppArtifact()`,
-`readMcpAppManifest()`, and `writeMcpAppManifest()` so custom pipelines can
+plugin. `mountly-mcp/artifact` exposes `readMcpAppManifest()` and
+`writeMcpAppManifest()` so custom pipelines can
 produce and consume the same contract.
 
 Use these lower-level interfaces only when the Vite adapter is not suitable;

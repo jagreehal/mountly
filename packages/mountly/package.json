@@ -149,9 +149,9 @@
     "postpack": "rm -f README.md LICENSE && ln -s ../../README.md README.md && ln -s ../../LICENSE LICENSE"
   },
   "devDependencies": {
-    "resize-iframe": "^0.1.1",
-    "tsup": "^8.5.1",
-    "typescript": "^7.0.2"
+    "resize-iframe": "^0.4.0",
+    "tsup": "^9.0.0",
+    "typescript": "^7.1.2"
   },
   "peerDependencies": {
     "resize-iframe": ">=0.1.1"

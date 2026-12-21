@@ -84,7 +84,7 @@ export default defineConfig({
   plugins: [react()],
   build: {
     lib: { entry: "src/index.ts", formats: ["es"], fileName: "index" },
-    rollupOptions: {
+    rolldownOptions: {
       // Externalise the framework runtime so consumers share one React.
       external: ["react", "react/jsx-runtime"],
     },
@@ -137,7 +137,7 @@ export default defineConfig({
   plugins: [react()],
   build: {
     lib: { entry: "src/index.ts", formats: ["es"], fileName: "index" },
-    rollupOptions: {
+    rolldownOptions: {
       // Externalise React + ReactDOM. Bundle @my-org/ui inline so we get
       // exactly one copy of the design system in the widgets bundle.
       external: ["react", "react-dom", "react-dom/client", "react/jsx-runtime"],

@@ -27,7 +27,7 @@ export async function connectMcpServer(path: string): Promise<ConnectedMcpServer
   }
   const value = typeof mod.default === "function" ? await mod.default() : mod.default;
 
-  let client: import("@modelcontextprotocol/sdk/client/index.js").Client;
+  let client: import("@modelcontextprotocol/client").Client;
   if (
     value !== null &&
     typeof value === "object" &&
@@ -42,12 +42,9 @@ export async function connectMcpServer(path: string): Promise<ConnectedMcpServer
     "connect" in value &&
     typeof value.connect === "function"
   ) {
-    const [{ Client }, { InMemoryTransport }, { EXTENSION_ID, RESOURCE_MIME_TYPE }] =
-      await Promise.all([
-        import("@modelcontextprotocol/sdk/client/index.js"),
-        import("@modelcontextprotocol/sdk/inMemory.js"),
-        import("@modelcontextprotocol/ext-apps/server"),
-      ]);
+    const [{ Client, InMemoryTransport }, { EXTENSION_ID, RESOURCE_MIME_TYPE }] = await Promise.all(
+      [import("@modelcontextprotocol/client"), import("@modelcontextprotocol/ext-apps/server")],
+    );
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     await (value as { connect(transport: unknown): Promise<void> }).connect(serverTransport);
     client = new Client({ name: "mountly-mcp-dev", version: "0.0.1" }, {

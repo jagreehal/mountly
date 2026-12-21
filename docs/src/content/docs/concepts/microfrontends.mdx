@@ -87,12 +87,10 @@ The host registers it as a custom element:
 interface DefineMountlyFeatureOptions {
   tagName?: string;
   source?: string;
-  moduleUrl?: string;
   modules?: FeatureModuleManifest;
   aliases?: boolean | Record<string, string>;
   prefix?: string;
   scan?: boolean;
-  auto?: boolean;
   baseUrl?: string;
   resolveModuleUrl?: (moduleId: string) => string;
 }
@@ -102,12 +100,10 @@ interface DefineMountlyFeatureOptions {
 | ------------------ | ----------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | `tagName`          | `mountly-feature` | Wrapper custom element name.                                                                                                 |
 | `source`           | None              | One shared ESM bundle URL. Alias tags resolve named exports from this bundle.                                                |
-| `moduleUrl`        | None              | Back-compat alias for `source`.                                                                                              |
 | `modules`          | None              | Restrict/register known modules. Accepts arrays, `[id, url]` tuples, `[id, options]` tuples, or object maps.                 |
 | `aliases`          | `true`            | Define alias custom elements automatically, disable them, or provide an alias map such as `{ 'checkout-card': 'checkout' }`. |
 | `prefix`           | None              | Namespace alias tags, e.g. `prefix: 'payment'` maps `<payment-checkout-card>` to module ID `checkout-card`.                  |
 | `scan`             | `true`            | Scan the current DOM for `<mountly-feature>` and alias tags.                                                                 |
-| `auto`             | `true`            | Back-compat alias for `scan`.                                                                                                |
 | `baseUrl`          | None              | With `modules: ['checkout-card']`, derive `/baseUrl/checkout-card/dist/index.js`.                                            |
 | `resolveModuleUrl` | None              | Custom URL resolver for each module ID.                                                                                      |
 

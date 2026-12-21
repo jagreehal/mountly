@@ -1,6 +1,10 @@
-import { AppBridge, PostMessageTransport } from "@modelcontextprotocol/ext-apps/app-bridge";
-import type { McpUiResourceMeta } from "@modelcontextprotocol/ext-apps";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import {
+  AppBridge,
+  PostMessageTransport,
+  getViewDisplayModes,
+} from "@modelcontextprotocol/ext-apps/app-bridge";
+import type { McpUiDisplayMode, McpUiResourceMeta } from "@modelcontextprotocol/ext-apps";
+import type { CallToolResult } from "@modelcontextprotocol/client";
 
 interface DevHostConfig {
   toolName: string;
@@ -9,6 +13,7 @@ interface DevHostConfig {
   toolInput: Record<string, unknown>;
   uri: string;
   hasServer: boolean;
+  resourceUi: McpUiResourceMeta;
   sandboxPath: string;
 }
 
@@ -61,17 +66,39 @@ const capabilities = {
   message: { text: {} },
   ...(config.hasServer ? { serverTools: {} } : {}),
 };
+// The modes this host can show, narrowed to the ones the View declares.
+const hostDisplayModes: McpUiDisplayMode[] = ["inline", "fullscreen"];
+const viewDisplayModes = getViewDisplayModes(config.resourceUi);
+const availableDisplayModes = hostDisplayModes.filter(
+  (mode) => viewDisplayModes?.includes(mode) ?? true,
+);
+let displayMode: McpUiDisplayMode = "inline";
 const bridge = new AppBridge(null, { name: "mountly-mcp-dev", version: "1.0.0" }, capabilities, {
   hostContext: {
     theme: theme(),
     platform: "web",
-    displayMode: "inline",
-    availableDisplayModes: ["inline", "fullscreen"],
+    displayMode,
+    availableDisplayModes,
     containerDimensions: { maxHeight: 6000 },
   },
 });
 
-bridge.onloggingmessage = (params) => log("in", `notifications/message ${params.level}`);
+bridge.onrequestdisplaymode = async ({ mode }) => {
+  log("in", `ui/request-display-mode ${mode}`);
+  if (availableDisplayModes.includes(mode) && mode !== displayMode) {
+    displayMode = mode;
+    if (hostSandbox.parentElement) hostSandbox.parentElement.dataset.displayMode = mode;
+    const label = document.querySelector("#display-mode");
+    if (label) label.textContent = mode;
+    bridge.setHostContext({ displayMode });
+    log("out", "ui/notifications/host-context-changed");
+  }
+  return { mode: displayMode };
+};
+
+bridge.addEventListener("loggingmessage", (params) =>
+  log("in", `notifications/message ${params.level}`),
+);
 // No agent here: show what a real host would post as the user's next turn.
 bridge.onmessage = async ({ content }) => {
   const text = content.map((block) => ("text" in block ? block.text : `[${block.type}]`)).join(" ");
@@ -106,9 +133,9 @@ bridge.ondownloadfile = async ({ contents }) => {
   }
   return {};
 };
-bridge.onsizechange = ({ height }) => {
+bridge.addEventListener("sizechange", ({ height }) => {
   if (height !== undefined) hostSandbox.style.height = `${Math.max(80, height)}px`;
-};
+});
 bridge.oncalltool = async ({ name, arguments: args }) => {
   if (!config.hasServer) throw new Error("No MCP server is connected to this dev session");
   return callDevServer(name, args);
@@ -134,18 +161,18 @@ async function deliverFixture(name: string): Promise<void> {
   log("out", "ui/notifications/tool-result");
 }
 
-bridge.oninitialized = () => {
+bridge.addEventListener("initialized", () => {
   initialized = true;
   log("in", "ui/notifications/initialized");
   const first = selectedFixture ?? Object.keys(config.fixtures)[0];
   if (first) void deliverFixture(first);
-};
+});
 
-bridge.onsandboxready = async () => {
+bridge.addEventListener("sandboxready", async () => {
   log("in", "ui/notifications/sandbox-proxy-ready");
   const [html, declaration] = await Promise.all([
     fetch("/view.html").then((response) => response.text()),
-    fetch("/view.meta.json").then((response) => response.json()) as Promise<{
+    fetch("/view.declaration.json").then((response) => response.json()) as Promise<{
       _meta?: { ui?: McpUiResourceMeta };
     }>,
   ]);
@@ -155,7 +182,7 @@ bridge.onsandboxready = async () => {
     permissions: declaration._meta?.ui?.permissions,
   });
   log("out", "ui/notifications/sandbox-resource-ready");
-};
+});
 
 for (const name of Object.keys(config.fixtures)) {
   const button =

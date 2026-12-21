@@ -4,7 +4,7 @@
  * through the `workerd` and `worker` export conditions.
  */
 import { readFile } from "node:fs/promises";
-import { readMcpAppArtifact } from "../artifact/index.js";
+import { parseMcpAppSource } from "../artifact/index.js";
 import {
   createMcpAppServer,
   installDiskViewLoader,
@@ -12,17 +12,10 @@ import {
   type RunningMcpAppServer,
 } from "./core.js";
 
-installDiskViewLoader(async (supplied, uri) => {
-  const artifact = await readMcpAppArtifact(
-    typeof supplied === "string" ? supplied : supplied.htmlPath,
-    uri ?? (typeof supplied === "string" ? undefined : supplied.uri),
-  );
-  if (typeof supplied !== "string" && supplied.name !== artifact.name) {
-    throw new Error(
-      `mountly-mcp: supplied artifact name '${supplied.name}' does not match file artifact name '${artifact.name}'`,
-    );
-  }
-  return { artifact, html: await readFile(artifact.htmlPath, "utf8") };
+installDiskViewLoader(async (artifact) => {
+  const html = await readFile(artifact.htmlPath, "utf8");
+  parseMcpAppSource({ ...artifact, html });
+  return { artifact, html };
 });
 
 export {
@@ -36,13 +29,12 @@ export {
   type McpAppToolResult,
   type McpAppViewRegistration,
   type RegisterMcpAppsOptions,
-  type McpAppsServer,
   type RegisteredMcpApps,
   type RunningMcpAppServer,
 } from "./core.js";
 
 export async function serveStdio(options: CreateMcpAppServerOptions): Promise<RunningMcpAppServer> {
-  const { StdioServerTransport } = await import("@modelcontextprotocol/sdk/server/stdio.js");
+  const { StdioServerTransport } = await import("@modelcontextprotocol/server/stdio");
   const server = createMcpAppServer(options);
   await server.listen(new StdioServerTransport());
   return server;

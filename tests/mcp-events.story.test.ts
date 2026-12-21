@@ -1,160 +1,264 @@
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import {
+  EventsClientExtension,
+  verifyWebhookRequest,
+} from "@modelcontextprotocol/client/ext/events";
+import {
+  CLIENT_CAPABILITIES_META_KEY,
+  CLIENT_INFO_META_KEY,
+  McpServer,
+  PROTOCOL_VERSION_META_KEY,
+  createMcpHandler,
+} from "@modelcontextprotocol/server";
 import { story } from "executable-stories-vitest";
-import { describe, expect, it } from "vite-plus/test";
+import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
-import { defineEvents, signWebhook } from "../packages/mcp-apps/src/events/index";
+import { EventsError, defineEvents } from "../packages/mcp-apps/src/events/index";
 
 const SECRET = `whsec_${Buffer.alloc(32, 7).toString("base64")}`;
-const URL_ = "https://receiver.example.com/cb/1";
-
-/** Fake ChatGPT receiver: echoes challenges, records events, replies with queued statuses. */
-function receiver(statuses: number[] = []) {
-  const events: { headers: Record<string, string>; body: string }[] = [];
-  let verifications = 0;
-  const send = (async (_url: string, init: RequestInit) => {
-    const headers = init.headers as Record<string, string>;
-    const body = init.body as string;
-    const parsed = JSON.parse(body);
-    if (parsed.type === "verification") {
-      verifications++;
-      return Response.json({ challenge: parsed.challenge });
-    }
-    events.push({ headers, body });
-    return new Response(null, { status: statuses.shift() ?? 200 });
-  }) as typeof fetch;
-  return { fetch: send, events, verifications: () => verifications };
-}
-
-const defs = {
-  "comment.created": {
-    description: "A new review comment.",
-    input: z.object({ document_id: z.string() }),
-    payload: z.object({ document_id: z.string(), text: z.string() }),
-  },
+const PROTOCOL = "2026-07-28";
+type Received = {
+  headers: Headers;
+  verified: Awaited<ReturnType<typeof verifyWebhookRequest>>;
 };
 
-const subscribeParams = (args = { document_id: "doc_1" }) => ({
-  name: "comment.created",
-  arguments: args,
-  delivery: { mode: "webhook", url: URL_, secret: SECRET },
+/** Where the shared receiver records deliveries: the latest setup()'s list. */
+let sink: Received[] = [];
+
+function setup(options: { trustedOrigins?: string[] } = {}) {
+  const revoked = new Set<string>();
+  const received: Received[] = [];
+  sink = received;
+  const events = defineEvents({
+    events: {
+      "comment.created": {
+        description: "A new review comment.",
+        input: z.object({ document_id: z.string() }),
+        payload: z.object({ document_id: z.string(), text: z.string() }),
+        onSubscribe(ctx) {
+          if (ctx.principal === "mallory") throw new EventsError("forbidden", "No access");
+        },
+        // Re-checked before every delivery, in every mode.
+        match: (ctx, event, args) =>
+          !revoked.has(ctx.principal ?? "") && event.data.document_id === args.document_id,
+      },
+    },
+    getPrincipal: (ctx) => ctx.http?.authInfo?.clientId ?? null,
+    defaultNextPollMs: 50,
+    ...options,
+  });
+  const handler = createMcpHandler(
+    () => new McpServer({ name: "events-test", version: "0" }, { extensions: [events.extension] }),
+  );
+  const as = (user?: string) =>
+    user ? { authInfo: { token: user, clientId: user, scopes: [] } } : undefined;
+
+  let id = 0;
+  /** A raw JSON-RPC call, as a spec-shaped client sends it. */
+  async function rpc(method: string, params: Record<string, unknown>, user = "alice") {
+    const meta = {
+      [PROTOCOL_VERSION_META_KEY]: PROTOCOL,
+      [CLIENT_INFO_META_KEY]: { name: "test", version: "0" },
+      [CLIENT_CAPABILITIES_META_KEY]: {},
+    };
+    const res = await handler.fetch(
+      new Request("http://localhost/mcp", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          "mcp-protocol-version": PROTOCOL,
+          "mcp-method": method,
+          ...(typeof params.name === "string" ? { "mcp-name": params.name } : {}),
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: ++id,
+          method,
+          params: { ...params, _meta: meta },
+        }),
+      }),
+      as(user),
+    );
+    return (await res.json()) as { result?: any; error?: { code: number; message: string } };
+  }
+
+  async function connect() {
+    const clientEvents = new EventsClientExtension({ pollIntervalFloorMs: 10 });
+    const client = new Client(
+      { name: "test", version: "0" },
+      { versionNegotiation: { mode: "auto" }, extensions: [clientEvents] },
+    );
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL("http://localhost/mcp"), {
+        fetch: (url, init) => handler.fetch(new Request(url, init)),
+      }),
+    );
+    return { client, clientEvents };
+  }
+  return { ...events, handler, rpc, connect, revoked, received };
+}
+
+/** A webhook receiver on 127.0.0.1 that checks signatures with the client SDK. */
+let receiver: Server;
+let origin = "";
+beforeAll(async () => {
+  receiver = createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(chunk as Buffer);
+    const body = Buffer.concat(chunks);
+    const headers = new Headers(req.headers as Record<string, string>);
+    const verified = await verifyWebhookRequest(
+      new Request(`${origin}${req.url}`, { method: "POST", headers, body }),
+      { forSubscription: () => [SECRET], pending: () => [SECRET] },
+    );
+    sink.push({ headers, verified });
+    const reply = "response" in verified ? verified.response : new Response(null, { status: 204 });
+    res.writeHead(reply.status, Object.fromEntries(reply.headers));
+    res.end(Buffer.from(await reply.arrayBuffer()));
+  });
+  await new Promise<void>((resolve) => receiver.listen(0, "127.0.0.1", resolve));
+  origin = `http://127.0.0.1:${(receiver.address() as AddressInfo).port}`;
 });
+afterAll(() => receiver.close());
+
+async function first<T>(iterable: AsyncIterable<T>): Promise<T> {
+  for await (const value of iterable) return value;
+  throw new Error("subscription ended");
+}
 
 describe("mountly-mcp/events", () => {
-  it("signs with the Standard Webhooks v1 scheme", ({ task }) => {
+  it("events/list advertises poll, push and webhook", async ({ task }) => {
     story.init(task, { tags: ["mcp", "events"] });
-    story.given("the Standard Webhooks reference test vector");
-    expect(
-      signWebhook({
-        secret: "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw",
-        id: "msg_p5jXN8AQM9LWM0D4loKWxJek",
-        timestamp: 1614265330,
-        body: '{"test": 2432232314}',
-      }),
-    ).toBe("v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=");
+    const { rpc } = setup();
+    const { result } = await rpc("events/list", {});
+    expect(result.events[0]).toMatchObject({
+      name: "comment.created",
+      delivery: expect.arrayContaining(["poll", "push", "webhook"]),
+      inputSchema: { required: ["document_id"] },
+    });
   });
 
-  it("lists, verifies, subscribes idempotently and delivers signed events", async ({ task }) => {
-    story.init(task, { tags: ["mcp", "events"] });
-    const r = receiver();
-    const events = defineEvents({ events: defs, fetch: r.fetch });
+  for (const delivery of ["poll", "push"] as const) {
+    it(`a ${delivery} client receives an emitted event`, async ({ task }) => {
+      story.init(task, { tags: ["mcp", "events"] });
+      const { emit, connect } = setup();
+      const { client, clientEvents } = await connect();
 
-    story.given("events/list advertises webhook delivery and JSON schemas");
-    const listed = events.list().events[0];
-    expect(listed).toMatchObject({ name: "comment.created", delivery: ["webhook"] });
-    expect(listed.inputSchema).toMatchObject({ required: ["document_id"] });
+      story.given(`a client subscribed by ${delivery}`);
+      const sub = await clientEvents.subscribe<{ text: string }>({
+        name: "comment.created",
+        arguments: { document_id: "doc_1" },
+        delivery,
+      });
+      expect(sub.deliveryMode).toBe(delivery);
 
-    story.when("ChatGPT subscribes twice with the same identity");
-    const a = await events.subscribe(subscribeParams());
-    const b = await events.subscribe(subscribeParams());
-    expect(b.id).toBe(a.id);
-    expect(r.verifications()).toBe(1);
+      story.when("the server emits for doc_2 then doc_1");
+      const next = first(sub);
+      await emit("comment.created", { document_id: "doc_2", text: "other" });
+      await emit("comment.created", { document_id: "doc_1", text: "hi" });
 
-    story.then("emit delivers one signed event to matching subscriptions only");
-    await events.subscribe(subscribeParams({ document_id: "doc_2" }));
-    const results = await events.emit(
-      "comment.created",
-      { document_id: "doc_1", text: "hi" },
-      (args) => args.document_id === "doc_1",
-    );
-    expect(results).toEqual([{ subscriptionId: a.id, status: 200, delivered: true }]);
-    const [{ headers, body }] = r.events;
-    expect(headers["x-mcp-subscription-id"]).toBe(a.id);
-    expect(headers["webhook-signature"]).toBe(
-      signWebhook({
-        secret: SECRET,
-        id: headers["webhook-id"],
-        timestamp: Number(headers["webhook-timestamp"]),
-        body,
-      }),
-    );
-    expect(JSON.parse(body)).toMatchObject({
-      name: "comment.created",
-      data: { text: "hi" },
-      cursor: null,
+      // @ts-expect-error payload is typed from the event's schema
+      if (false as boolean) await emit("comment.created", { document_id: 1 });
+
+      story.then("only the matching event arrives");
+      expect((await next).data).toEqual({ document_id: "doc_1", text: "hi" });
+      await client.close();
     });
+  }
 
-    story.and("unsubscribe stops delivery");
-    await events.unsubscribe({
+  it("delivers signed webhooks and accepts a spec-shaped unsubscribe", async ({ task }) => {
+    story.init(task, { tags: ["mcp", "events"] });
+    const { emit, rpc, extension, received } = setup({ trustedOrigins: [origin] });
+    const url = `${origin}/cb/1`;
+
+    story.given("a webhook subscription, verified by challenge");
+    const sub = await rpc("events/subscribe", {
       name: "comment.created",
       arguments: { document_id: "doc_1" },
-      delivery: { mode: "webhook", url: URL_ },
+      delivery: { mode: "webhook", url, secret: SECRET },
     });
-    expect(
-      await events.emit(
-        "comment.created",
-        { document_id: "doc_1", text: "x" },
-        (a) => a.document_id === "doc_1",
-      ),
-    ).toEqual([]);
+    expect(sub.error).toBeUndefined();
+    expect(received.map((r) => r.verified.kind)).toEqual(["verification"]);
+
+    story.when("the server emits");
+    await emit("comment.created", { document_id: "doc_1", text: "hi" });
+    await extension.settled();
+
+    story.then("the POST carries a valid Standard Webhooks signature and X-MCP-Subscription-Id");
+    const delivered = received[1];
+    expect(delivered.verified).toMatchObject({
+      kind: "event",
+      subscriptionId: sub.result.id,
+      event: { name: "comment.created", data: { text: "hi" } },
+    });
+    expect(delivered.headers.get("x-mcp-subscription-id")).toBe(sub.result.id);
+    expect(delivered.headers.get("webhook-signature")).toMatch(/^v1,/);
+
+    story.and("events/unsubscribe with { name, arguments, delivery: { url } } stops delivery");
+    const off = await rpc("events/unsubscribe", {
+      name: "comment.created",
+      arguments: { document_id: "doc_1" },
+      delivery: { url },
+    });
+    expect(off).toMatchObject({ result: {} });
+    await emit("comment.created", { document_id: "doc_1", text: "late" });
+    await extension.settled();
+    expect(received).toHaveLength(2);
   });
 
-  it("rejects unsafe callbacks, weak secrets and failed challenges", async ({ task }) => {
+  it("refuses a private-address callback outside trustedOrigins", async ({ task }) => {
     story.init(task, { tags: ["mcp", "events"] });
-    const events = defineEvents({ events: defs, fetch: receiver().fetch });
-    const p = subscribeParams();
-    await expect(
-      events.subscribe({ ...p, delivery: { ...p.delivery, url: "http://169.254.169.254/" } }),
-    ).rejects.toThrow(/URL not allowed/);
-    await expect(
-      events.subscribe({ ...p, delivery: { ...p.delivery, secret: "whsec_c2hvcnQ=" } }),
-    ).rejects.toThrow(/24–64 bytes/);
-    await expect(events.subscribe({ ...p, name: "nope" })).rejects.toMatchObject({ code: -32602 });
+    const { rpc } = setup();
+    const subscribe = (url: string) =>
+      rpc("events/subscribe", {
+        name: "comment.created",
+        arguments: { document_id: "doc_1" },
+        delivery: { mode: "webhook", url, secret: SECRET },
+      });
 
-    const liar = defineEvents({
-      events: defs,
-      fetch: (async () => Response.json({ challenge: "wrong" })) as typeof fetch,
-    });
-    await expect(liar.subscribe(p)).rejects.toThrow(/verification failed/);
+    story.given("no trustedOrigins, so the default nodeWebhookSender applies its SSRF rules");
+    expect((await subscribe(`${origin}/cb`)).error).toMatchObject({ code: -32602 });
+
+    story.then("https to a loopback or link-local address is refused before any connection");
+    const port = new URL(origin).port;
+    for (const url of [`https://127.0.0.1:${port}/cb`, "https://169.254.169.254/cb"]) {
+      // Not blocked, the first would fail TLS against the plain-HTTP receiver instead.
+      expect((await subscribe(url)).error).toMatchObject({
+        code: -32027,
+        data: { reason: "connection_refused" },
+      });
+    }
   });
 
-  it("re-checks the subscribe-time principal before each delivery", async ({ task }) => {
+  it("authorizes at subscribe time and before each delivery", async ({ task }) => {
     story.init(task, { tags: ["mcp", "events"] });
-    const revoked = new Set<string>();
-    const r = receiver();
-    const events = defineEvents({
-      events: defs,
-      fetch: r.fetch,
-      authorize: ({ authInfo }) => !revoked.has((authInfo as { user: string }).user),
+    const { emit, rpc, extension, received, revoked } = setup({ trustedOrigins: [origin] });
+    const params = (url: string) => ({
+      name: "comment.created",
+      arguments: { document_id: "doc_1" },
+      delivery: { mode: "webhook", url, secret: SECRET },
     });
-    await events.subscribe(subscribeParams(), { authInfo: { user: "alice" } });
 
-    story.when("alice loses access");
-    revoked.add("alice");
-    expect(await events.emit("comment.created", { document_id: "doc_1", text: "x" })).toEqual([]);
-    expect(r.events).toHaveLength(0);
-  });
+    story.given("onSubscribe refuses mallory, and webhook refuses a caller with no principal");
+    const forbidden = { code: -32024 };
+    expect((await rpc("events/subscribe", params(`${origin}/m`), "mallory")).error).toMatchObject(
+      forbidden,
+    );
+    expect((await rpc("events/subscribe", params(`${origin}/n`), "")).error).toMatchObject(
+      forbidden,
+    );
 
-  it("retries transient failures and drops the subscription on 410", async ({ task }) => {
-    story.init(task, { tags: ["mcp", "events"] });
-    const r = receiver([503, 200, 410]);
-    const events = defineEvents({ events: defs, fetch: r.fetch, retryBaseMs: 0 });
-    await events.subscribe(subscribeParams());
+    story.when("bob subscribes, then loses access");
+    expect((await rpc("events/subscribe", params(`${origin}/b`), "bob")).error).toBeUndefined();
+    received.length = 0;
+    revoked.add("bob");
+    await emit("comment.created", { document_id: "doc_1", text: "secret" });
+    await extension.settled();
 
-    const [first] = await events.emit("comment.created", { document_id: "doc_1", text: "a" });
-    expect(first).toMatchObject({ status: 200, delivered: true });
-    expect(new Set(r.events.map((e) => e.headers["webhook-id"])).size).toBe(1);
-
-    const [gone] = await events.emit("comment.created", { document_id: "doc_1", text: "b" });
-    expect(gone).toMatchObject({ status: 410, delivered: false });
-    expect(await events.emit("comment.created", { document_id: "doc_1", text: "c" })).toEqual([]);
+    story.then("match drops the delivery");
+    expect(received).toHaveLength(0);
   });
 });

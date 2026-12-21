@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import { EXTENSION_ID, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 import { loadCatalog } from "mountly-compose";
 import { registerComposeApp } from "mountly-mcp/compose";
@@ -19,11 +19,14 @@ export async function createComposeServer(origin = "http://localhost:5199") {
   });
   const server = new McpServer(
     { name: "ai-compose", version: "1.0.0" },
-    { capabilities: { resources: {}, tools: {} } },
+    {
+      capabilities: {
+        resources: {},
+        tools: {},
+        extensions: { [EXTENSION_ID]: { mimeTypes: [RESOURCE_MIME_TYPE] } },
+      },
+    },
   );
-  server.server.registerCapabilities({
-    extensions: { [EXTENSION_ID]: { mimeTypes: [RESOURCE_MIME_TYPE] } },
-  });
   const local = (path) => `${origin}/node_modules/${path}`;
   registerComposeApp(server, {
     catalog,

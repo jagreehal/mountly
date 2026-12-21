@@ -4,9 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { story } from "executable-stories-vitest";
-import { build } from "vite-plus";
 import { describe, expect, it } from "vite-plus/test";
-import { inlineWorkers, mountlyMcpViews } from "../packages/mcp-apps/src/vite/index";
+import {
+  inlineWorkers,
+  mountlyMcpViews,
+  type MountlyMcpViewOptions,
+  type MountlyMcpViteApi,
+} from "../packages/mcp-apps/src/vite/index";
 
 function makeProject(): string {
   const dir = mkdtempSync(join(tmpdir(), "mountly-mcp-vite-"));
@@ -27,34 +31,44 @@ function makeProject(): string {
   return dir;
 }
 
+/** Run the app builder, as `mountly-mcp build` and `vite build` do. */
+async function buildViews(dir: string, apps: MountlyMcpViewOptions[]): Promise<void> {
+  const packageRequire = createRequire(join(process.cwd(), "packages/mcp-apps/package.json"));
+  const { createBuilder } = await import(pathToFileURL(packageRequire.resolve("vite")).href);
+  const builder = await createBuilder(
+    { root: dir, logLevel: "silent", plugins: [mountlyMcpViews({ apps })] },
+    false,
+  );
+  await builder.buildApp();
+}
+
 describe("mountly-mcp/vite", () => {
   it("turns a component entry into a ui:// resource in one build", async ({ task }) => {
     story.init(task, { tags: ["mcp", "vite", "build"] });
     const dir = makeProject();
 
     story.given("a project whose vite config uses mountlyMcpViews()");
-    await build({
-      root: dir,
-      logLevel: "silent",
-      plugins: [
-        mountlyMcpViews({
-          entry: join(dir, "src/view.ts"),
-          uri: "ui://weather-server/dashboard",
-          name: "weather_dashboard",
-          description: "Interactive weather dashboard",
-          displayModes: ["inline", "fullscreen"],
-          csp: { connectDomains: ["https://api.weather.com"] },
-          prefersBorder: true,
-          bridgeRuntimePath: join(dir, "bridge.js"),
-        }),
-      ],
-    } as never);
+    await buildViews(dir, [
+      {
+        entry: join(dir, "src/view.ts"),
+        uri: "ui://weather-server/dashboard",
+        name: "weather_dashboard",
+        description: "Interactive weather dashboard",
+        displayModes: ["inline", "fullscreen"],
+        csp: { connectDomains: ["https://api.weather.com"] },
+        prefersBorder: true,
+        bridgeRuntimePath: join(dir, "bridge.js"),
+      },
+    ]);
 
-    story.then("the HTML resource and its sidecar are written, with no build litter left");
+    story.then("the HTML resource and the App manifest are written, with no build litter left");
     const html = readFileSync(join(dir, "dist/weather_dashboard.html"), "utf8");
-    const meta = JSON.parse(
-      readFileSync(join(dir, "dist/weather_dashboard.html.meta.json"), "utf8"),
-    );
+    const meta = JSON.parse(readFileSync(join(dir, "dist/mountly-mcp.manifest.json"), "utf8"))
+      .apps[0].declaration;
+    expect(readdirSync(join(dir, "dist")).sort()).toEqual([
+      "mountly-mcp.manifest.json",
+      "weather_dashboard.html",
+    ]);
 
     expect(html).toContain("<!doctype html>");
     expect(html).toContain('<div id="mountly-mcp-root"></div>');
@@ -63,15 +77,10 @@ describe("mountly-mcp/vite", () => {
     expect(html).toContain(".view{"); // minified: rebeccapurple becomes #639
     expect(html).not.toContain('<script type="module" src=');
 
-    story.then("the view is told what the sidecar declares");
-    expect(html).toContain(
-      'globalThis.__mountlyMcpAvailableDisplayModes__=["inline","fullscreen"]',
-    );
-
-    story.then("the sidecar carries the spec metadata the server needs");
+    story.then("the manifest declaration carries the spec metadata the server needs");
     expect(meta.uri).toBe("ui://weather-server/dashboard");
     expect(meta.mimeType).toBe("text/html;profile=mcp-app");
-    expect(meta.displayModes).toEqual(["inline", "fullscreen"]);
+    expect(meta._meta.ui.availableDisplayModes).toEqual(["inline", "fullscreen"]);
     expect(meta._meta.ui.csp).toEqual({ connectDomains: ["https://api.weather.com"] });
     expect(meta._meta.ui.prefersBorder).toBe(true);
 
@@ -96,18 +105,14 @@ describe("mountly-mcp/vite", () => {
       "utf8",
     );
 
-    await build({
-      root: dir,
-      logLevel: "silent",
-      plugins: [
-        mountlyMcpViews({
-          entry: join(dir, "src/view.ts"),
-          uri: "ui://weather-server/dashboard",
-          name: "weather_dashboard",
-          bridgeRuntimePath: join(dir, "bridge.js"),
-        }),
-      ],
-    } as never);
+    await buildViews(dir, [
+      {
+        entry: join(dir, "src/view.ts"),
+        uri: "ui://weather-server/dashboard",
+        name: "weather_dashboard",
+        bridgeRuntimePath: join(dir, "bridge.js"),
+      },
+    ]);
 
     story.then("the built bundle has no reference to `process`, which is undefined in an iframe");
     const html = readFileSync(join(dir, "dist/weather_dashboard.html"), "utf8");
@@ -146,34 +151,17 @@ describe("mountly-mcp/vite", () => {
       "utf8",
     );
 
-    story.when("it is built through the multi-View builder");
-    // Deliberately the builder path, not `build()`. A Vite custom environment
-    // defaults to a server consumer and externalizes node_modules, while the
-    // default client environment bundles them — so the legacy single-View path
-    // passes whether or not the plugin sets `consumer`, and a test written
-    // against it cannot fail when that setting is removed.
-    const packageRequire = createRequire(join(process.cwd(), "packages/mcp-apps/package.json"));
-    const { createBuilder } = await import(pathToFileURL(packageRequire.resolve("vite")).href);
-    const builder = await createBuilder(
+    story.when("it is built through the app builder");
+    // A Vite custom environment defaults to a server consumer and externalizes
+    // node_modules, so this fails if the plugin stops setting `consumer`.
+    await buildViews(dir, [
       {
-        root: dir,
-        logLevel: "silent",
-        plugins: [
-          mountlyMcpViews({
-            apps: [
-              {
-                entry: join(dir, "src/view.ts"),
-                uri: "ui://weather-server/dashboard",
-                name: "weather_dashboard",
-                bridgeRuntimePath: join(dir, "bridge.js"),
-              },
-            ],
-          }),
-        ],
+        entry: join(dir, "src/view.ts"),
+        uri: "ui://weather-server/dashboard",
+        name: "weather_dashboard",
+        bridgeRuntimePath: join(dir, "bridge.js"),
       },
-      false,
-    );
-    await builder.buildApp();
+    ]);
 
     story.then("the dependency's code is inlined, not referenced through a global");
     // A `ui://` resource is one inlined <script> with no import graph and no
@@ -207,28 +195,20 @@ describe("mountly-mcp/vite", () => {
        };`,
       "utf8",
     );
-    await build({
-      root: dir,
-      logLevel: "silent",
-      plugins: [
-        mountlyMcpViews({
-          entry: join(dir, "src/view.ts"),
-          uri: "ui://w/view",
-          name: "w",
-          bridgeRuntimePath: join(dir, "bridge.js"),
-        }),
-      ],
-    } as never);
+    await buildViews(dir, [
+      {
+        entry: join(dir, "src/view.ts"),
+        uri: "ui://w/view",
+        name: "w",
+        bridgeRuntimePath: join(dir, "bridge.js"),
+      },
+    ]);
 
     story.then("the worker's code is inside the View HTML and no worker file is left to serve");
     const html = readFileSync(join(dir, "dist/w.html"), "utf8");
     expect(html).toContain("worker-ran");
     expect(html).not.toContain("worker.ts");
-    expect(readdirSync(join(dir, "dist")).sort()).toEqual([
-      "mountly-mcp.manifest.json",
-      "w.html",
-      "w.html.meta.json",
-    ]);
+    expect(readdirSync(join(dir, "dist")).sort()).toEqual(["mountly-mcp.manifest.json", "w.html"]);
     rmSync(dir, { recursive: true });
   }, 30_000);
 
@@ -291,9 +271,9 @@ describe("mountly-mcp/vite", () => {
     story.then("constructing the plugin throws, so the failure is instant");
     expect(() =>
       mountlyMcpViews({
-        entry: "src/view.ts",
-        uri: "https://example.com/dashboard",
-        name: "weather_dashboard",
+        apps: [
+          { entry: "src/view.ts", uri: "https://example.com/dashboard", name: "weather_dashboard" },
+        ],
       }),
     ).toThrow(/must use the 'ui:\/\/' scheme/i);
   });
@@ -360,6 +340,68 @@ describe("mountly-mcp/vite", () => {
     rmSync(dir, { recursive: true });
     // Runs a real Vite build; the 5s default trips under load.
   }, 30_000);
+
+  it("rewrites the View HTML when a watching build rebuilds after an edit", async ({ task }) => {
+    story.init(task, { tags: ["mcp", "vite", "dev", "watch"] });
+    const dir = makeProject();
+    const packageRequire = createRequire(join(process.cwd(), "packages/mcp-apps/package.json"));
+    const { createBuilder } = await import(pathToFileURL(packageRequire.resolve("vite")).href);
+    const plugin = mountlyMcpViews({
+      apps: [
+        {
+          entry: join(dir, "src/view.ts"),
+          uri: "ui://weather-server/dashboard",
+          name: "weather_dashboard",
+          bridgeRuntimePath: join(dir, "bridge.js"),
+        },
+      ],
+    });
+    const htmlPath = join(dir, "dist/weather_dashboard.html");
+    const htmlContains = async (text: string): Promise<void> => {
+      const deadline = Date.now() + 20_000;
+      for (;;) {
+        try {
+          if (readFileSync(htmlPath, "utf8").includes(text)) return;
+        } catch {
+          // The out dir is empty while a rebuild runs.
+        }
+        if (Date.now() > deadline) throw new Error(`timed out waiting for '${text}'`);
+        await new Promise((done) => setTimeout(done, 50));
+      }
+    };
+
+    story.given("a watching build of one View, as mountly-mcp dev runs it");
+    const builder = await createBuilder(
+      { root: dir, logLevel: "silent", build: { watch: {} }, plugins: [plugin] },
+      false,
+    );
+    const { environments } = (plugin.api as { mountlyMcp: MountlyMcpViteApi }).mountlyMcp;
+    const watcher = (await builder.build(builder.environments[environments[0]!.name])) as {
+      close(): Promise<void>;
+    };
+    try {
+      await htmlContains("built by vite");
+
+      story.when("the View source changes");
+      writeFileSync(
+        join(dir, "src/view.ts"),
+        `globalThis.__mountlyMcpView__ = {
+           mount(container){ container.textContent = "edited in watch"; },
+           unmount(container){ container.textContent = ""; },
+         };`,
+        "utf8",
+      );
+
+      story.then("the rebuild writes the View HTML again, with the edit inlined");
+      await htmlContains("edited in watch");
+      expect(readFileSync(join(dir, "dist/mountly-mcp.manifest.json"), "utf8")).toContain(
+        "weather_dashboard",
+      );
+    } finally {
+      await watcher.close();
+      rmSync(dir, { recursive: true });
+    }
+  }, 60_000);
 
   it("rejects duplicate developer keys and protocol identities immediately", ({ task }) => {
     story.init(task, { tags: ["mcp", "vite", "identity"] });

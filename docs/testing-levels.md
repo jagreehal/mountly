@@ -4,12 +4,12 @@ Four tiers. For every assertion, the question is which one can prove it at the
 lowest cost — and whether any tier above loses something by giving it up. A
 claim proved twice is a claim you get to fix twice when a name changes.
 
-| Command                                   | Tier                         | Owns                                                                                                                                                                     | Cannot see                          |
-| ----------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------- |
-| `pnpm test:unit`                          | Unit (jsdom + node)          | Pure logic: which notifications the bridge acts on, display-mode gating, HTML/sidecar emission, the Vite plugin's output, server registration and capability negotiation | Anything a rendering engine decides |
-| `pnpm test:component`                     | Component (real Chromium)    | Every state a widget renders in, per framework — including whether stylesheets actually applied and whether `shadow: true` isolates                                      | Routing, transports, the host       |
-| `pnpm test:e2e`                           | Journey (Playwright)         | One full path through the real topology: host, cross-origin sandbox proxy, view — handshake, CSP enforcement, host-context updates, teardown                             | Cheap variations of anything        |
-| `pnpm --filter mcp-app-demo verify:stdio` | Integration (out-of-process) | The server over a real stdio transport, driven by a client we didn't write, on both sides of extension negotiation                                                       | Anything rendered                   |
+| Command                                   | Tier                         | Owns                                                                                                                                                                         | Cannot see                          |
+| ----------------------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| `pnpm test:unit`                          | Unit (jsdom + node)          | Pure logic: which notifications the bridge acts on, display-mode gating, HTML/declaration emission, the Vite plugin's output, server registration and capability negotiation | Anything a rendering engine decides |
+| `pnpm test:component`                     | Component (real Chromium)    | Every state a widget renders in, per framework — including whether stylesheets actually applied and whether `shadow: true` isolates                                          | Routing, transports, the host       |
+| `pnpm test:e2e`                           | Journey (Playwright)         | One full path through the real topology: host, cross-origin sandbox proxy, view — handshake, CSP enforcement, host-context updates, teardown                                 | Cheap variations of anything        |
+| `pnpm --filter mcp-app-demo verify:stdio` | Integration (out-of-process) | The server over a real stdio transport, driven by a client we didn't write, on both sides of extension negotiation                                                           | Anything rendered                   |
 
 ## Why the component tier is a real browser
 
@@ -29,7 +29,7 @@ preceded it had been asserting against a fallback, not the real path.
 ## What the journey tier owns exclusively
 
 - The CSP the host actually enforces on the view, including that a domain
-  declared at build time survives sidecar → server → host → proxy, and that an
+  declared at build time survives declaration → server → host → proxy, and that an
   undeclared one is still refused.
 - `ui/notifications/host-context-changed` arriving after a real theme change.
   The bridge reads host context from the transport, so a hand-called handler

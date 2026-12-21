@@ -47,8 +47,8 @@ That scaffold emits:
 ### 1. Install
 
 ```bash
-npm install mountly-mcp @modelcontextprotocol/sdk react react-dom
-npm install -D vite @vitejs/plugin-react
+npm install mountly-mcp @modelcontextprotocol/server react react-dom
+npm install -D vite @vitejs/plugin-react @modelcontextprotocol/client
 ```
 
 `mountly` and `mountly-react` ship inside `mountly-mcp` for React. Do not add
@@ -81,7 +81,7 @@ npx mountly-mcp build
 ### 4. Server registration
 
 ```ts
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import { readMcpAppManifest } from "mountly-mcp/artifact";
 import { registerMcpApps } from "mountly-mcp/server";
 
@@ -123,7 +123,7 @@ export default async function createServer() {
 - App-only tools: `visibility: ["app"]` (string or array)
 - Second View: `npx mountly-mcp add settings --framework react`
 - ChatGPT: `openaiUi` on the View, `openaiUiToolMeta` / `enableOpenAiExtensions` from `mountly-mcp/openai/server`, HTTPS Streamable HTTP at `/mcp`
-- ChatGPT events (notify on change): `mountly-mcp/events` on an MCP 2.0 server; see the `add-app-to-server` skill
+- Events (notify on change, for ChatGPT and Claude Code): `mountly-mcp/events` on an MCP 2.0 server; see the `add-app-to-server` skill
 
 ## Verify
 

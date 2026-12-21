@@ -54,7 +54,9 @@ Or `npx skills add jagreehal/mountly`. Docs: [Agent Skills](https://mountly.dev/
 npm install mountly-mcp react react-dom
 ```
 
-Add `@modelcontextprotocol/sdk` (v1) or `@modelcontextprotocol/server` (v2, protocol `2026-07-28`) when you import `McpServer`.
+Server code also needs the MCP SDK v2: `npm install @modelcontextprotocol/server`. Add
+`npm install -D @modelcontextprotocol/client` for `mountly-mcp dev --server` and
+`connectInProcess()`.
 
 Peers: Node 20+ (22 preferred), React 19. Scaffolds pin Vite 8.
 `npx mountly-mcp doctor` checks a project.
@@ -89,7 +91,9 @@ export default defineConfig({
 npx mountly-mcp build
 ```
 
-Writes HTML and `dist/mountly-mcp.manifest.json`.
+Writes HTML and `dist/mountly-mcp.manifest.json`. `displayModes` goes on the
+resource as `_meta.ui.availableDisplayModes`, which hosts read before they
+render the View.
 
 ## Develop
 
@@ -105,7 +109,7 @@ no arguments.
 ## Production server
 
 ```ts
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import { readMcpAppManifest } from "mountly-mcp/artifact";
 import { registerMcpApps } from "mountly-mcp/server";
 
@@ -168,7 +172,7 @@ mountlyMcpViews({
 ```ts
 import { enableOpenAiExtensions, openaiUiToolMeta } from "mountly-mcp/openai/server";
 
-const openai = enableOpenAiExtensions(server); // mentions, settings, elicitInput
+const openai = enableOpenAiExtensions(server); // mentions, settings, elicitInputLegacy
 
 await registerMcpApps(server, {
   views: artifacts.map((artifact) => ({ artifact })),
@@ -236,18 +240,21 @@ connector, then open a `global` entrypoint from the Desktop sidebar. See the
 
 ## MCP Events (experimental)
 
-`mountly-mcp/events` lets your server wake a ChatGPT conversation when something
-changes, such as a finished deploy or a new comment. It implements webhook
-delivery from the draft MCP Events spec: Standard Webhooks signing, callback
-challenge verification, retries with backoff, and `410` cleanup. The API follows
-the draft spec.
+`mountly-mcp/events` lets your server tell a client when something changes, such
+as a finished deploy or a new comment. It is a thin layer over the official SDK's
+`EventsExtension` (`@modelcontextprotocol/server` 2.6+), which implements the
+whole MCP Events extension (SEP-3415): poll (`events/poll`), push
+(`events/stream`) and webhook delivery, cursors and replay, `gap` and
+`terminated` envelopes, `deliveryStatus`, Standard Webhooks signing with
+`X-MCP-Subscription-Id`, endpoint verification, retries, and SSRF-hardened
+webhook POSTs. Claude Code uses poll and push; ChatGPT uses webhook.
 
-You need an **MCP 2.0** server (`@modelcontextprotocol/server` v2, protocol
-`2026-07-28`). Register the helpers as custom methods:
+You need an **MCP 2.0** server (`@modelcontextprotocol/server` v2.6+, protocol
+`2026-07-28`):
 
 ```ts
 import { McpServer, createMcpHandler } from "@modelcontextprotocol/server";
-import { defineEvents } from "mountly-mcp/events";
+import { EventsError, defineEvents } from "mountly-mcp/events";
 import { z } from "zod";
 
 const events = defineEvents({
@@ -256,43 +263,44 @@ const events = defineEvents({
       description: "A deploy for the app finished.",
       input: z.object({ app: z.string() }),
       payload: z.object({ app: z.string(), id: z.string(), status: z.enum(["ok", "failed"]) }),
+      // Runs on subscribe: throw to refuse.
+      onSubscribe(ctx, args) {
+        if (!canSeeApp(ctx.principal, args.app)) throw new EventsError("forbidden", "No access");
+      },
+      // Runs before every delivery, in every mode.
+      match: (ctx, event, args) =>
+        event.data.app === args.app && canSeeApp(ctx.principal, args.app),
     },
   },
-  store: subscriptionsTable, // get/set/delete/values; a Map is fine for dev
-  authorize: ({ arguments: args, authInfo }) => canSeeApp(authInfo, args.app),
+  // Required for webhook delivery (the spec allows it only for an authenticated caller).
+  getPrincipal: (ctx) => userIdFrom(ctx.http?.authInfo), // e.g. the OAuth `sub`, or null
 });
 
-const handler = createMcpHandler(() => {
-  const server = new McpServer({ name: "deploys", version: "1.0.0" });
-  server.server.registerCapabilities({ events: {} });
-  const params = z.looseObject({});
-  server.server.setRequestHandler("events/list", { params }, () => events.list());
-  server.server.setRequestHandler("events/subscribe", { params }, (p, ctx) =>
-    events.subscribe(p, { authInfo: ctx.http?.authInfo }),
-  );
-  server.server.setRequestHandler("events/unsubscribe", { params }, (p, ctx) =>
-    events.unsubscribe(p, { authInfo: ctx.http?.authInfo }),
-  );
-  return server;
-});
+const handler = createMcpHandler(
+  () => new McpServer({ name: "deploys", version: "1.0.0" }, { extensions: [events.extension] }),
+);
 
 // Later, when it happens:
-await events.emit(
-  "deploy.finished",
-  { app: "web", id: "d_42", status: "ok" },
-  (args) => args.app === "web",
-);
+await events.emit("deploy.finished", { app: "web", id: "d_42", status: "ok" });
 ```
 
-Give the events server at least one tool. ChatGPT creates a connector once
-`tools/list` succeeds.
+`defineEvents` registers each entry as an emit-only event type and returns
+`{ extension, handles, emit }`. Every other field of an entry, and every other
+option, goes to the SDK unchanged (`EmitOnlyEventDefinition` and
+`EventsOptions`). With `getPrincipal` set it turns webhook delivery on with
+`nodeWebhookSender()` and a one-day TTL cap; without it the server offers poll and
+push only. Pass `webhookStore` to keep webhook subscriptions across restarts, and
+`trustedOrigins: ["http://localhost:9000"]` to deliver to a local receiver in
+development (any other callback must be `https` and resolve to a public address).
+To revoke access mid-subscription, call
+`events.handles[name].terminate(new EventsError("forbidden", "Revoked"), { subscriptionId })`.
+Hosts that end the process once a request is answered should `await
+events.extension.settled()` after `emit()`. The module also re-exports everything
+from `@modelcontextprotocol/server/ext/events`.
 
-`authorize` runs on subscribe and again before each delivery, using the principal
-stored at subscribe time, so revoking access stops delivery. Callback URLs use
-`https:`; pass `allowCallbackUrl` to restrict them further. Keep `authInfo`
-serializable when your store persists subscriptions.
-
-ChatGPT subscribes from Work chats and processes events asynchronously. See the
+On a ChatGPT connector, give the events server at least one tool: ChatGPT creates a
+connector once `tools/list` succeeds. ChatGPT subscribes from Work chats and
+processes events asynchronously. See the
 [`mcp-chatgpt-plugin` example](https://github.com/jagreehal/mountly/tree/main/docs/examples/mcp-chatgpt-plugin) for a
 full walkthrough.
 
@@ -367,20 +375,20 @@ the example's eleven components. Docs:
 
 ## Exports
 
-| Entry                       | Contents                                                       |
-| --------------------------- | -------------------------------------------------------------- |
-| `mountly-mcp`               | `runBridge`, `publishMcpView`, types                           |
-| `mountly-mcp/react`         | `createMcpView` + hooks                                        |
-| `mountly-mcp/react/openai`  | `useOpenAIExtensions` (ChatGPT peer)                           |
-| `mountly-mcp/vite`          | `mountlyMcpViews()`                                            |
-| `mountly-mcp/artifact`      | Manifest APIs                                                  |
-| `mountly-mcp/server`        | `registerMcpApps`                                              |
-| `mountly-mcp/openai/server` | ChatGPT helpers (`enableOpenAiExtensions`, `openaiUiToolMeta`) |
-| `mountly-mcp/events`        | Experimental MCP Events (`defineEvents`, `signWebhook`)        |
-| `mountly-mcp/dev`           | Local host helpers                                             |
-| `mountly-mcp/testing`       | `verifyMcpApps`                                                |
-| `mountly-mcp/json-render`   | Generative path                                                |
-| `mountly-mcp/compose`       | `registerComposeApp`, `composeViewHtml`                        |
+| Entry                       | Contents                                                        |
+| --------------------------- | --------------------------------------------------------------- |
+| `mountly-mcp`               | `runBridge`, `publishMcpView`, types                            |
+| `mountly-mcp/react`         | `createMcpView` + hooks                                         |
+| `mountly-mcp/react/openai`  | `useOpenAIExtensions` (ChatGPT peer)                            |
+| `mountly-mcp/vite`          | `mountlyMcpViews()`                                             |
+| `mountly-mcp/artifact`      | Manifest APIs                                                   |
+| `mountly-mcp/server`        | `registerMcpApps`                                               |
+| `mountly-mcp/openai/server` | ChatGPT helpers (`enableOpenAiExtensions`, `openaiUiToolMeta`)  |
+| `mountly-mcp/events`        | Experimental MCP Events (`defineEvents`, SDK `EventsExtension`) |
+| `mountly-mcp/dev`           | Local host helpers                                              |
+| `mountly-mcp/testing`       | `verifyMcpApps`                                                 |
+| `mountly-mcp/json-render`   | Generative path                                                 |
+| `mountly-mcp/compose`       | `registerComposeApp`, `composeViewHtml`                         |
 
 ## See also
 

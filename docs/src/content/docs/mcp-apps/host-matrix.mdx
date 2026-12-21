@@ -17,13 +17,13 @@ Open the App once in Claude or VS Code before you call it done.
 
 ## Host status
 
-| Host                 | Status            | Connect                                                   |
-| -------------------- | ----------------- | --------------------------------------------------------- |
-| `mountly-mcp dev`    | Supported         | Built-in AppBridge + sandbox proxy                        |
-| Claude Desktop       | Supported (stdio) | `claude_desktop_config.json` → `node` + `serve-stdio.mjs` |
-| VS Code MCP          | Supported (stdio) | `.vscode/mcp.json` → same stdio entry                     |
+| Host                 | Status            | Connect                                                                                 |
+| -------------------- | ----------------- | --------------------------------------------------------------------------------------- |
+| `mountly-mcp dev`    | Supported         | Built-in AppBridge + sandbox proxy                                                      |
+| Claude Desktop       | Supported (stdio) | `claude_desktop_config.json` → `node` + `serve-stdio.mjs`                               |
+| VS Code MCP          | Supported (stdio) | `.vscode/mcp.json` → same stdio entry                                                   |
 | ChatGPT              | Supported (HTTP)  | Developer mode connector → HTTPS `/mcp`; OpenAI extensions via `@openai/mcp-extensions` |
-| Other SEP-1865 hosts | Untested here     | Same manifest if the host implements `ui://`              |
+| Other SEP-1865 hosts | Untested here     | Same manifest if the host implements `ui://`                                            |
 
 "Untested" means this repo has no CI against that host. Do not assume coverage.
 
@@ -32,7 +32,7 @@ Open the App once in Claude or VS Code before you call it done.
 Scaffolds ship `serve-stdio.mjs`:
 
 ```js
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import createServer from "./server.mjs";
 
 const server = await createServer();
@@ -90,16 +90,19 @@ Mountly leaves OAuth and hosting to you. Refresh the connector after metadata ch
 Plugin Extensions place the same View on extra ChatGPT surfaces via tool
 `openai/ui` entrypoints. Every other host ignores them and renders the View inline.
 
-| Entrypoint `type` | Surface                             |
-| ----------------- | ----------------------------------- |
-| `global`          | Sidebar panel (+ `quickAction`)     |
-| `thread`          | Conversation panel                  |
-| `file`            | File viewer/editor by `extensions`  |
-| `settings`        | Plugin settings                     |
+| Entrypoint `type` | Surface                            |
+| ----------------- | ---------------------------------- |
+| `global`          | Sidebar panel (+ `quickAction`)    |
+| `thread`          | Conversation panel                 |
+| `file`            | File viewer/editor by `extensions` |
+| `settings`        | Plugin settings                    |
 
-MCP Events let your server notify ChatGPT through webhooks. They need an MCP 2.0
-server (`2026-07-28`). `mountly-mcp/events` implements the draft spec; the package
-README shows the wiring.
+MCP Events let your server notify a client when something changes. They need an
+MCP 2.0 server (`2026-07-28`). `mountly-mcp/events` builds on the SDK's
+`EventsExtension` and serves all three delivery modes: ChatGPT subscribes by
+webhook, and Claude Code's events beta (`CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1`)
+by poll or push. Webhook needs an authenticated principal (`getPrincipal`); the
+package README shows the wiring.
 
 ## Before host smoke
 

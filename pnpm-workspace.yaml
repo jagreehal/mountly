@@ -3,6 +3,3 @@ packages:
   - "docs/examples/*"
   - "docs/examples/platform-embed/platform-host"
   - "docs"
-
-overrides:
-  "vite": "^8.0.0"

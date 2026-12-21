@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { story } from "executable-stories-vitest";
@@ -7,7 +7,7 @@ import { writeMcpAppManifest } from "../packages/mcp-apps/src/artifact/index";
 import { buildMcpResource } from "../packages/mcp-apps/src/build/index";
 import { formatConformanceReport, verifyMcpApps } from "../packages/mcp-apps/src/testing/index";
 
-async function fixture(dir: string, description?: string) {
+async function fixture(dir: string, description?: string, name = "dashboard") {
   const entry = join(dir, "view.js");
   const bridge = join(dir, "bridge.js");
   writeFileSync(entry, "globalThis.__mountlyMcpView__ = { mount(){}, unmount(){} };", "utf8");
@@ -15,9 +15,9 @@ async function fixture(dir: string, description?: string) {
   return buildMcpResource({
     entry,
     bridgeRuntimePath: bridge,
-    output: join(dir, "weather.html"),
-    uri: "ui://weather/dashboard",
-    name: "weather_dashboard",
+    output: join(dir, `weather_${name}.html`),
+    uri: `ui://weather/${name}`,
+    name: `weather_${name}`,
     description,
   });
 }
@@ -47,42 +47,41 @@ describe("MCP Apps conformance", () => {
     story.init(task, { tags: ["mcp", "conformance", "strict"] });
     const dir = mkdtempSync(join(tmpdir(), "mountly-mcp-verify-warning-"));
     const built = await fixture(dir);
+    const manifestPath = join(dir, "mountly-mcp.manifest.json");
+    await writeMcpAppManifest(manifestPath, [built.artifact]);
 
-    const report = await verifyMcpApps({ htmlPaths: [built.htmlPath] });
+    const report = await verifyMcpApps({ manifestPath });
 
     expect(report.ok).toBe(true);
     expect(report.diagnostics).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ severity: "warning", code: "artifact/description" }),
+        expect.objectContaining({
+          severity: "warning",
+          code: "artifact/description",
+          source: manifestPath,
+        }),
       ]),
     );
     rmSync(dir, { recursive: true });
   });
 
-  it("detects stale manifest declarations and continues after broken artifacts", async ({
-    task,
-  }) => {
+  it("continues after broken artifacts", async ({ task }) => {
     story.init(task, { tags: ["mcp", "conformance", "diagnostics"] });
-    const dir = mkdtempSync(join(tmpdir(), "mountly-mcp-verify-stale-"));
-    const built = await fixture(dir, "Current description");
+    const dir = mkdtempSync(join(tmpdir(), "mountly-mcp-verify-broken-"));
+    const one = await fixture(dir, "One", "one");
+    const two = await fixture(dir, "Two", "two");
     const manifestPath = join(dir, "mountly-mcp.manifest.json");
-    await writeMcpAppManifest(manifestPath, [built.artifact]);
-    const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as {
-      apps: Array<{ declaration: { description?: string } }>;
-    };
-    manifest.apps[0]!.declaration.description = "Stale description";
-    writeFileSync(manifestPath, JSON.stringify(manifest, null, 2), "utf8");
+    await writeMcpAppManifest(manifestPath, [one.artifact, two.artifact]);
+    rmSync(one.htmlPath);
+    rmSync(two.htmlPath);
 
-    const stale = await verifyMcpApps({ manifestPath });
-    const broken = await verifyMcpApps({
-      htmlPaths: [join(dir, "missing-one.html"), join(dir, "missing-two.html")],
-    });
+    const broken = await verifyMcpApps({ manifestPath });
 
-    expect(stale.ok).toBe(false);
-    expect(stale.diagnostics).toEqual(
-      expect.arrayContaining([expect.objectContaining({ code: "manifest/declaration-mismatch" })]),
-    );
-    expect(broken.diagnostics).toHaveLength(2);
+    expect(broken.ok).toBe(false);
+    expect(broken.diagnostics.map((diagnostic) => diagnostic.code)).toEqual([
+      "artifact/files",
+      "artifact/files",
+    ]);
     rmSync(dir, { recursive: true });
   });
 });

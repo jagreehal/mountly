@@ -584,7 +584,7 @@ test("an embed and a host that already bundles React coexist on one page", async
     oxc: { jsx: { runtime: "automatic" } },
     build: {
       outDir: join(hostDir, "out"),
-      rollupOptions: {
+      rolldownOptions: {
         input: join(hostDir, "host-app.tsx"),
         output: { entryFileNames: "host-app.js" },
       },

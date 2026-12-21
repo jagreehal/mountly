@@ -20,7 +20,6 @@ describe("spec constants", () => {
     story.then("every constant equals its ext-apps source");
     expect(schema.MCP_APPS_PROTOCOL_VERSION).toBe(extApps.LATEST_PROTOCOL_VERSION);
     expect(schema.MCP_APPS_MIME).toBe(extApps.RESOURCE_MIME_TYPE);
-    expect(schema.RESOURCE_URI_META_KEY).toBe(extApps.RESOURCE_URI_META_KEY);
     expect(schema.EXTENSION_ID).toBe(extAppsServer.EXTENSION_ID);
   });
 });

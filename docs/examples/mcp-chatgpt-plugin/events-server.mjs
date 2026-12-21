@@ -1,6 +1,8 @@
 import { createServer as createHttpServer } from "node:http";
+import { Readable } from "node:stream";
 import { pathToFileURL } from "node:url";
 import { McpServer, createMcpHandler } from "@modelcontextprotocol/server";
+import { nodeWebhookSender } from "@modelcontextprotocol/server/ext/events/node";
 import { defineEvents } from "mountly-mcp/events";
 import { z } from "zod";
 import { DEPLOYS } from "./server.mjs";
@@ -9,8 +11,9 @@ import { DEPLOYS } from "./server.mjs";
 const recent = [...DEPLOYS];
 
 /**
- * MCP Events server (MCP 2.0, protocol 2026-07-28). It runs beside server.mjs,
- * which uses SDK v1 for `@openai/mcp-extensions`.
+ * MCP Events server (MCP 2.0, protocol 2026-07-28) on the SDK's EventsExtension: poll and
+ * push (Claude Code) and webhook (ChatGPT). It runs beside server.mjs, the Plugin
+ * Extensions server.
  */
 export function createEventsServer(options = {}) {
   const events = defineEvents({
@@ -19,15 +22,20 @@ export function createEventsServer(options = {}) {
         description: "A deploy for the given app finished.",
         input: z.object({ app: z.string().describe("App to watch, e.g. web") }),
         payload: z.object({ app: z.string(), id: z.string(), status: z.enum(["ok", "failed"]) }),
+        match: (_ctx, event, args) => event.data.app === args.app,
       },
     },
-    // Subscriptions live in memory. Pass `store` to persist them across restarts.
+    // Webhook delivery needs an authenticated principal. Here unauthenticated callers
+    // share the "demo" principal; derive the principal from your OAuth token before you deploy.
+    getPrincipal: (ctx) => ctx.http?.authInfo?.clientId ?? "demo",
     ...options,
   });
 
   const handler = createMcpHandler(() => {
-    const server = new McpServer({ name: "deploys-events", version: "0.0.1" });
-    server.server.registerCapabilities({ events: {} });
+    const server = new McpServer(
+      { name: "deploys-events", version: "0.0.1" },
+      { extensions: [events.extension] },
+    );
     // ChatGPT connectors need at least one tool.
     server.registerTool(
       "deploys.recent",
@@ -36,14 +44,6 @@ export function createEventsServer(options = {}) {
         content: [{ type: "text", text: JSON.stringify(recent) }],
         structuredContent: { deploys: recent },
       }),
-    );
-    const params = z.looseObject({});
-    server.server.setRequestHandler("events/list", { params }, () => events.list());
-    server.server.setRequestHandler("events/subscribe", { params }, (p, ctx) =>
-      events.subscribe(p, { authInfo: ctx.http?.authInfo }),
-    );
-    server.server.setRequestHandler("events/unsubscribe", { params }, (p, ctx) =>
-      events.unsubscribe(p, { authInfo: ctx.http?.authInfo }),
     );
     return server;
   });
@@ -54,18 +54,22 @@ export function createEventsServer(options = {}) {
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const PORT = Number(process.env.PORT ?? 8788);
   // DEBUG_WEBHOOKS=1 logs each outgoing webhook and the receiver's reply.
-  const debugFetch = async (url, init) => {
-    const res = await fetch(url, init);
-    const reply = await res.clone().text();
-    console.error(`→ ${url}\n  headers=${JSON.stringify(init.headers)}\n  body=${init.body}`);
+  const send = nodeWebhookSender();
+  const debugSender = async (request) => {
+    const outcome = await send(request);
     console.error(
-      `← ${res.status} ${JSON.stringify(Object.fromEntries(res.headers))}\n  ${reply.slice(0, 500)}`,
+      `→ ${request.url}\n  headers=${JSON.stringify(request.headers)}\n  body=${request.body}`,
     );
-    return res;
+    console.error(`← ${JSON.stringify(outcome).slice(0, 500)}`);
+    return outcome;
   };
-  const { events, handler } = createEventsServer(
-    process.env.DEBUG_WEBHOOKS ? { fetch: debugFetch } : {},
-  );
+  const { events, handler } = createEventsServer({
+    ...(process.env.DEBUG_WEBHOOKS ? { webhookSender: debugSender } : {}),
+    // e.g. TRUSTED_ORIGINS=http://localhost:9000 for a local webhook receiver.
+    ...(process.env.TRUSTED_ORIGINS
+      ? { trustedOrigins: process.env.TRUSTED_ORIGINS.split(",") }
+      : {}),
+  });
 
   createHttpServer(async (req, res) => {
     const url = new URL(req.url ?? "/", `http://localhost:${PORT}`);
@@ -77,24 +81,21 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
       const status = url.searchParams.get("status") === "failed" ? "failed" : "ok";
       const deploy = { app, id: `d_${Date.now()}`, status, at: new Date().toISOString() };
       recent.unshift(deploy);
-      const results = await events.emit(
-        "deploy.finished",
-        { app, id: deploy.id, status },
-        (a) => a.app === app,
-      );
-      return res
-        .writeHead(200, { "content-type": "application/json" })
-        .end(JSON.stringify(results));
+      await events.emit("deploy.finished", { app, id: deploy.id, status });
+      await events.extension.settled();
+      return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(deploy));
     }
     if (!url.pathname.startsWith("/mcp")) return res.writeHead(404).end();
 
-    // Buffered bridge from node:http to the fetch handler. Use `toNodeHandler` from
-    // @modelcontextprotocol/node for streaming responses.
+    // Bridge from node:http to the fetch handler. It streams, so push (events/stream) works.
     const body = req.method === "POST" ? Buffer.concat(await Array.fromAsync(req)) : undefined;
+    const abort = new AbortController();
+    res.on("close", () => abort.abort());
     const response = await handler.fetch(
-      new Request(url, { method: req.method, headers: req.headers, body }),
+      new Request(url, { method: req.method, headers: req.headers, body, signal: abort.signal }),
     );
     res.writeHead(response.status, Object.fromEntries(response.headers));
-    res.end(Buffer.from(await response.arrayBuffer()));
+    if (response.body) Readable.fromWeb(response.body).pipe(res);
+    else res.end();
   }).listen(PORT, () => console.error(`deploy events MCP server on http://localhost:${PORT}/mcp`));
 }

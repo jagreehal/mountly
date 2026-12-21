@@ -129,7 +129,7 @@ async function launchBrowser(): Promise<ConformanceBrowser | undefined> {
 async function startHost(artifact: McpAppArtifact): Promise<ConformanceHost> {
   const { startDevHost } = await import("../dev/index.js");
   return startDevHost({
-    htmlPath: artifact.htmlPath,
+    artifact,
     fixtures: { conformance: {} },
     hostPort: 5480,
   });

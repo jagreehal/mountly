@@ -12,14 +12,14 @@ description: >
 Keep the user's transport, auth, prompts, and ordinary tools. Mountly only
 installs Views + UI-linked tools via `registerMcpApps` before `connect`.
 
-`registerMcpApps` accepts the v1 (`@modelcontextprotocol/sdk`) and v2
-(`@modelcontextprotocol/server`) `McpServer`. On v2 with `createMcpHandler`,
-call it inside the per-request factory.
+`registerMcpApps` takes the MCP SDK v2 `McpServer` (`@modelcontextprotocol/server`).
+A server still on MCP SDK v1 moves to v2 first. With
+`createMcpHandler`, call it inside the per-request factory.
 
 ## Do not
 
 - Clone the Mountly or ext-apps monorepos
-- Replace working `server.tool()` registrations wholesale
+- Replace working `server.registerTool()` registrations wholesale
 - Hand-write `ui://` HTML / postMessage protocol
 - Call `server.connect(...)` before `registerMcpApps`
 
@@ -65,7 +65,7 @@ await registerMcpApps(server, {
 });
 ```
 
-6. Leave non-UI tools on `server.tool(...)`.
+6. Leave non-UI tools on `server.registerTool(...)`.
 7. Export a factory as default, then:
    `npx mountly-mcp dev --server ./path-to-factory.mjs --app <name>`
 8. Verify: `npx mountly-mcp verify --strict` (CI: add `--render`).
@@ -90,8 +90,8 @@ await registerMcpApps(server, { views: views.map((artifact) => ({ artifact })), 
 ```
 
 `mountly-mcp/server` resolves to its Workers build on its own (`workerd`
-condition), so you need no `nodejs_compat`. Use the SDK's
-`WebStandardStreamableHTTPServerTransport`.
+condition), so you need no `nodejs_compat`. Serve it with the SDK's
+`createMcpHandler(factory).fetch`.
 
 ## ChatGPT
 
@@ -105,15 +105,17 @@ pnpm add @openai/mcp-extensions
 - View: `import { useOpenAIExtensions } from "mountly-mcp/react/openai"`
 - Host: HTTPS Streamable HTTP at `/mcp`, ChatGPT Developer mode connector
 
-## MCP Events (ChatGPT webhooks)
+## MCP Events (poll, push, webhook)
 
-Use for "notify me when X happens". Needs an MCP 2.0 server (`@modelcontextprotocol/server` v2):
+Use for "notify me when X happens". Needs an MCP 2.0 server (`@modelcontextprotocol/server` 2.6+). Claude Code subscribes by poll or push, ChatGPT by webhook:
 
-- `defineEvents({ events: { name: { input, payload } }, store, authorize })` from `mountly-mcp/events`
-- `server.server.registerCapabilities({ events: {} })`, then route `events/list`, `events/subscribe`, `events/unsubscribe` to the returned handlers
-- Call `events.emit(name, data, (args) => matches)` when the change happens
-- Register at least one tool on the server
-- Users subscribe from a ChatGPT Work chat
+- `const events = defineEvents({ events: { name: { input, payload, match?, onSubscribe? } }, getPrincipal })` from `mountly-mcp/events`
+- `new McpServer(info, { extensions: [events.extension] })`; the SDK serves every `events/*` method
+- `getPrincipal` turns webhook on (it needs an authenticated caller); `trustedOrigins` allows a local `http` receiver in dev
+- Authorize with `onSubscribe` (throw `EventsError("forbidden", …)`) and `match(ctx, event, args)` (runs before each delivery); revoke with `events.handles[name].terminate(...)`
+- Call `await events.emit(name, data)` when the change happens
+- Register at least one tool on the server (ChatGPT needs one)
+- ChatGPT users subscribe from a Work chat
 
 Reference: `docs/examples/mcp-chatgpt-plugin/events-server.mjs`.
 

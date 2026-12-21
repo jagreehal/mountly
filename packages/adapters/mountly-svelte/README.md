@@ -2,7 +2,7 @@
 
 Svelte adapter for [mountly](https://npmjs.com/package/mountly) widgets.
 
-Wraps a Svelte component constructor as a framework-agnostic `WidgetModule` with idempotent `mount` / `unmount`, shadow-DOM encapsulation, and a light-DOM fallback for elements that reject shadow roots.
+Wraps a Svelte 5 component as a framework-agnostic `WidgetModule` with idempotent `mount` / `unmount`, shadow-DOM encapsulation, and a light-DOM fallback for elements that reject shadow roots.
 
 ## Install
 
@@ -37,4 +37,4 @@ widget.unmount(container);
 
 ## License
 
-MIT
+Apache-2.0

@@ -56,7 +56,14 @@ test.describe("hosted examples", () => {
         if (m.type() === "error") problems.push(m.text().slice(0, 120));
       };
       const onPageError = (e: Error) => problems.push(`pageerror: ${e.message.slice(0, 120)}`);
-      const onFailed = (r: { url: () => string }) => problems.push(`failed: ${r.url()}`);
+      // A request the browser cancels is not a load failure: font and image fetches the
+      // previous page still had in flight are aborted when goto() leaves it, and
+      // fire here because the listener is already attached.
+      const onFailed = (r: { url: () => string; failure: () => { errorText: string } | null }) => {
+        const error = r.failure()?.errorText ?? "";
+        if (/ERR_ABORTED|NS_BINDING_ABORTED|cancelled/i.test(error)) return;
+        problems.push(`failed: ${r.url()} (${error})`);
+      };
 
       page.on("console", onConsole);
       page.on("pageerror", onPageError);

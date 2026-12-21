@@ -24,11 +24,10 @@ survives a prop change. How each gets there differs:
 
 - React: re-renders on the existing root.
 - Vue: patches a reactive props object the adapter owns.
-- Svelte 4: calls `$set` on the instance. Svelte 5: patches a `$state` props
-  object, unless you passed your own `mount`/`unmount`, in which case the
+- Svelte: patches a `$state` props object, unless you passed your own `mount`/`unmount`, in which case the
   adapter assigns onto the mount handle and reaches exported bindings only.
 
-A prop the host stops sending clears on Vue and Svelte 5. React sees the props
+A prop the host stops sending clears on Vue and Svelte. React sees the props
 object it is given.
 
 ## Scope

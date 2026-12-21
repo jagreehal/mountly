@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { build } from "vite-plus";
+import { createBuilder } from "vite-plus";
 
 /**
  * Build a View from `files` and mount it into a bare page — no server and no
@@ -23,19 +23,27 @@ async function buildAndMount(
     writeFileSync(join(dir, "bridge.js"), "");
     // Dynamic: the source uses import.meta, which Playwright's CJS loader rejects statically.
     const { mountlyMcpViews } = await import("../packages/mcp-apps/src/vite/index.js");
-    await build({
-      root: dir,
-      logLevel: "silent",
-      plugins: [
-        ...plugins,
-        mountlyMcpViews({
-          entry: join(dir, "src/view.ts"),
-          uri: "ui://w/view",
-          name: "w",
-          bridgeRuntimePath: join(dir, "bridge.js"),
-        }),
-      ],
-    } as never);
+    const builder = await createBuilder(
+      {
+        root: dir,
+        logLevel: "silent",
+        plugins: [
+          ...plugins,
+          mountlyMcpViews({
+            apps: [
+              {
+                entry: join(dir, "src/view.ts"),
+                uri: "ui://w/view",
+                name: "w",
+                bridgeRuntimePath: join(dir, "bridge.js"),
+              },
+            ],
+          }),
+        ],
+      } as never,
+      false,
+    );
+    await builder.buildApp();
     await page.setContent(readFileSync(join(dir, "dist/w.html"), "utf8"));
     await page.evaluate(() => {
       const root = document.createElement("output");

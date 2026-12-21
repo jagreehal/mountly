@@ -1,4 +1,4 @@
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { createComposeServer } from "./server.mjs";
 
 // For an MCP host such as Claude Desktop. Keep `pnpm serve` running: the view

@@ -5,7 +5,7 @@
       "id": "widget",
       "url": "./peer.js",
       "types": {
-        "declaration": "./types/",
+        "declaration": "./types/index.d.ts",
         "module": []
       }
     }

@@ -45,6 +45,10 @@ describe("mountly-vite-plugin", () => {
 
     story.then("both outputs exist and peer build keeps React external");
     expect(indexJs.length).toBeGreaterThan(peerJs.length);
+    const fragment = JSON.parse(
+      readFileSync(join(outDir, "mountly.manifest.fragment.json"), "utf8"),
+    );
+    expect(fragment.verticals[0].types.declaration).toBe("./types/index.d.ts");
     expect(peerJs).toMatch(/from\s+"react"/);
     expect(indexJs).not.toMatch(/from\s+"react"/);
     // Runs real Vite builds; the 5s default trips on a cold cache.

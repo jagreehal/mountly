@@ -157,8 +157,6 @@ export interface DefineMountlyFeatureOptions {
    * their tag name, then fall back to the bundle's default export.
    */
   source?: string;
-  /** Back-compat alias for `source`. */
-  moduleUrl?: string;
   /**
    * Restrict registration to known modules. With `baseUrl`, each string
    * resolves to `${baseUrl}/${moduleId}/dist/index.js`. With `source`, each
@@ -178,8 +176,6 @@ export interface DefineMountlyFeatureOptions {
    * Scan current DOM for `<mountly-feature>` and alias tags. Defaults to true.
    */
   scan?: boolean;
-  /** Back-compat alias for `scan`. */
-  auto?: boolean;
   baseUrl?: string;
   resolveModuleUrl?: (moduleId: string) => string;
 }
@@ -300,7 +296,7 @@ function resolveAutoModuleUrl(
   options: DefineMountlyFeatureOptions,
 ): string | null {
   if (options.resolveModuleUrl) return options.resolveModuleUrl(moduleId);
-  if (options.source || options.moduleUrl) return options.source ?? options.moduleUrl ?? null;
+  if (options.source) return options.source;
   if (options.baseUrl) return `${options.baseUrl.replace(/\/$/, "")}/${moduleId}/dist/index.js`;
   return null;
 }
@@ -309,7 +305,7 @@ function resolveAutoModuleExport(
   moduleId: string,
   options: DefineMountlyFeatureOptions,
 ): string | undefined {
-  if (options.source || options.moduleUrl) return kebabToCamel(moduleId);
+  if (options.source) return kebabToCamel(moduleId);
   return undefined;
 }
 
@@ -473,7 +469,7 @@ export function defineMountlyFeature(input: string | DefineMountlyFeatureOptions
   if (typeof customElements === "undefined") return;
   const options = normalizeDefineOptions(input);
   const tagName = options.tagName ?? "mountly-feature";
-  const scan = options.scan ?? options.auto ?? true;
+  const scan = options.scan ?? true;
   const aliases = options.aliases ?? true;
 
   if (options.modules) {

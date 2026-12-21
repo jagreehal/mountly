@@ -159,7 +159,7 @@ export async function createDemoServer() {
   const server = createMcpAppServer({
     name: "mountly-mcp-generative-demo",
     version: "0.0.1",
-    views: [{ uri: DEMO_URI, artifact: built.htmlPath }],
+    views: [{ artifact: built.artifact }],
     tools: [
       {
         name: DEMO_TOOL,
@@ -169,10 +169,9 @@ export async function createDemoServer() {
             "Render a dashboard UI for a natural-language request. Returns a " +
             "json-render spec the View renders as native components; buttons " +
             "in it can send follow-up turns back to you via the MCP host.",
-          // Zod raw shape — required by @modelcontextprotocol/sdk's McpServer.
-          inputSchema: {
+          inputSchema: z.object({
             prompt: z.string(),
-          },
+          }),
         },
         handler: async ({ prompt }) => ({
           structuredContent: { spec: await resolveSpec(prompt) },

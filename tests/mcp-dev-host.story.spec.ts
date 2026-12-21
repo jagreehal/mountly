@@ -1,13 +1,22 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { story } from "executable-stories-playwright";
+import type { McpAppArtifact } from "../packages/mcp-apps/src/artifact/index.js";
 
 // Imported dynamically: Playwright transpiles specs to CJS, and both modules
 // use `import.meta`, which only parses inside an ES module.
 const loadBuild = () => import("../packages/mcp-apps/src/build/index.js");
 const loadDev = () => import("../packages/mcp-apps/src/dev/index.js");
+
+/** Write the App manifest `verifyMcpApps` reads, beside the View. */
+async function manifestFor(artifact: McpAppArtifact): Promise<string> {
+  const { writeMcpAppManifest } = await import("../packages/mcp-apps/src/artifact/index.js");
+  const path = join(dirname(artifact.htmlPath), "mountly-mcp.manifest.json");
+  await writeMcpAppManifest(path, [artifact]);
+  return path;
+}
 
 /**
  * The dev host in a real browser.
@@ -19,7 +28,7 @@ const loadDev = () => import("../packages/mcp-apps/src/dev/index.js");
  * all produced a blank view while every HTTP assertion stayed green. Only a
  * browser that loads the page and reads the rendered text catches those.
  */
-async function buildView(): Promise<string> {
+async function buildView(): Promise<McpAppArtifact> {
   const { buildMcpResource, getBridgeRuntimePath } = await loadBuild();
   const dir = mkdtempSync(join(tmpdir(), "mountly-mcp-devhost-"));
   // Renders the delivered tool data, so a handshake that never completes shows
@@ -36,15 +45,14 @@ async function buildView(): Promise<string> {
      };`,
     "utf8",
   );
-  const output = join(dir, "view.html");
-  await buildMcpResource({
+  const { artifact } = await buildMcpResource({
     entry: join(dir, "view.js"),
     uri: "ui://dev-host/quote",
     name: "quote_payment",
-    output,
+    output: join(dir, "view.html"),
     bridgeRuntimePath: getBridgeRuntimePath(),
   });
-  return output;
+  return artifact;
 }
 
 test.describe("mountly-mcp dev host", () => {
@@ -54,10 +62,10 @@ test.describe("mountly-mcp dev host", () => {
     story.init(testInfo, { tags: ["mcp", "dev", "sandbox-proxy"] });
 
     story.given("a built View served by the dev host");
-    const htmlPath = await buildView();
+    const artifact = await buildView();
     const { startDevHost } = await loadDev();
     const host = await startDevHost({
-      htmlPath,
+      artifact,
       fixtures: { annual: { total: 99 }, monthly: { total: 12 } },
       hostPort: 5410,
     });
@@ -85,11 +93,69 @@ test.describe("mountly-mcp dev host", () => {
   });
 });
 
+test.describe("mountly-mcp dev host display modes", () => {
+  test("offers and grants only the display modes the View declares", async ({ page }, testInfo) => {
+    story.init(testInfo, { tags: ["mcp", "dev", "display-mode"] });
+    const { buildMcpResource, getBridgeRuntimePath } = await loadBuild();
+    const { startDevHost } = await loadDev();
+    const dir = mkdtempSync(join(tmpdir(), "mountly-mcp-devhost-modes-"));
+    writeFileSync(
+      join(dir, "view.js"),
+      `globalThis.__mountlyMcpView__ = {
+         mount(container, props) {
+           const modes = (props.hostContext?.availableDisplayModes ?? []).join(",");
+           props.mcp.requestDisplayMode({ mode: "fullscreen" }).then((result) => {
+             container.textContent = "modes:" + modes + " granted:" + result.mode;
+           });
+         },
+         update() {},
+         unmount(container) { container.textContent = ""; },
+       };`,
+      "utf8",
+    );
+
+    const cases = [
+      { displayModes: ["inline"] as const, expected: "modes:inline granted:inline", port: 5411 },
+      {
+        displayModes: ["inline", "fullscreen"] as const,
+        expected: "modes:inline,fullscreen granted:fullscreen",
+        port: 5412,
+      },
+    ];
+    try {
+      for (const { displayModes, expected, port } of cases) {
+        story.given(`a View that declares ${displayModes.join(" and ")}`);
+        const { artifact } = await buildMcpResource({
+          entry: join(dir, "view.js"),
+          uri: "ui://dev-host/modes",
+          name: "modes",
+          output: join(dir, `modes-${port}.html`),
+          displayModes: [...displayModes],
+          awaitToolResult: false,
+          bridgeRuntimePath: getBridgeRuntimePath(),
+        });
+        const host = await startDevHost({ artifact, fixtures: {}, hostPort: port });
+        try {
+          story.when("the View asks the dev host for fullscreen");
+          await page.goto(host.hostUrl);
+          story.then(`the host offers and grants what the View declares: ${expected}`);
+          const view = page.frameLocator("#sandbox").frameLocator("iframe");
+          await expect(view.locator("body")).toContainText(expected, { timeout: 15_000 });
+        } finally {
+          await host.close();
+        }
+      }
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
+  });
+});
+
 test.describe("mountly-mcp verify --render", () => {
   test("fails a View that throws, which the file checks pass", async ({}, testInfo) => {
     story.init(testInfo, { tags: ["mcp", "verify", "conformance"] });
 
-    story.given("a View whose bundle references a Node global, as the vite bug produced");
+    story.given("a View whose bundle references a Node global");
     const { buildMcpResource, getBridgeRuntimePath } = await loadBuild();
     const dir = mkdtempSync(join(tmpdir(), "mountly-mcp-verify-"));
     writeFileSync(
@@ -101,7 +167,7 @@ test.describe("mountly-mcp verify --render", () => {
       "utf8",
     );
     const htmlPath = join(dir, "broken.html");
-    await buildMcpResource({
+    const built = await buildMcpResource({
       entry: join(dir, "view.js"),
       uri: "ui://broken/view",
       name: "broken_view",
@@ -113,7 +179,8 @@ test.describe("mountly-mcp verify --render", () => {
     const { verifyMcpApps } = await import("../packages/mcp-apps/src/testing/index.js");
 
     story.when("verification runs over the files alone");
-    const staticOnly = await verifyMcpApps({ htmlPaths: [htmlPath] });
+    const manifestPath = await manifestFor(built.artifact);
+    const staticOnly = await verifyMcpApps({ manifestPath });
 
     story.then("it passes — the handshake strings are present, so nothing looks wrong");
     expect(staticOnly.ok).toBe(true);
@@ -121,7 +188,7 @@ test.describe("mountly-mcp verify --render", () => {
     expect(staticOnly.diagnostics.map((d) => d.code)).not.toContain("artifact/not-rendered");
 
     story.when("the same View is rendered");
-    const rendered = await verifyMcpApps({ htmlPaths: [htmlPath], render: true });
+    const rendered = await verifyMcpApps({ manifestPath, render: true });
 
     story.then("it fails, naming what the View actually did");
     expect(rendered.ok).toBe(false);
@@ -145,7 +212,7 @@ test.describe("mountly-mcp verify --render", () => {
       "utf8",
     );
     const htmlPath = join(dir, "blank.html");
-    await buildMcpResource({
+    const built = await buildMcpResource({
       entry: join(dir, "view.js"),
       uri: "ui://blank/view",
       name: "blank_view",
@@ -156,7 +223,10 @@ test.describe("mountly-mcp verify --render", () => {
 
     try {
       const { verifyMcpApps } = await import("../packages/mcp-apps/src/testing/index.js");
-      const report = await verifyMcpApps({ htmlPaths: [htmlPath], render: true });
+      const report = await verifyMcpApps({
+        manifestPath: await manifestFor(built.artifact),
+        render: true,
+      });
 
       expect(report.ok).toBe(false);
       expect(report.diagnostics).toEqual(
@@ -186,7 +256,7 @@ test.describe("mountly-mcp verify --render", () => {
       "utf8",
     );
     const htmlPath = join(dir, "shadow.html");
-    await buildMcpResource({
+    const built = await buildMcpResource({
       entry: join(dir, "view.js"),
       uri: "ui://shadow/view",
       name: "shadow_view",
@@ -197,7 +267,10 @@ test.describe("mountly-mcp verify --render", () => {
 
     try {
       const { verifyMcpApps } = await import("../packages/mcp-apps/src/testing/index.js");
-      const report = await verifyMcpApps({ htmlPaths: [htmlPath], render: true });
+      const report = await verifyMcpApps({
+        manifestPath: await manifestFor(built.artifact),
+        render: true,
+      });
 
       expect(report.ok).toBe(true);
       expect(report.mode).toBe("browser");
@@ -225,7 +298,7 @@ test.describe("mountly-mcp verify --render", () => {
       "utf8",
     );
     const htmlPath = join(dir, "a11y.html");
-    await buildMcpResource({
+    const built = await buildMcpResource({
       entry: join(dir, "view.js"),
       uri: "ui://a11y/view",
       name: "a11y_view",
@@ -237,7 +310,10 @@ test.describe("mountly-mcp verify --render", () => {
     try {
       story.when("the View is verified in a browser");
       const { verifyMcpApps } = await import("../packages/mcp-apps/src/testing/index.js");
-      const report = await verifyMcpApps({ htmlPaths: [htmlPath], render: true });
+      const report = await verifyMcpApps({
+        manifestPath: await manifestFor(built.artifact),
+        render: true,
+      });
 
       story.then("the violation is reported, and it does not fail an ordinary run");
       const a11y = report.diagnostics.filter((diagnostic) => diagnostic.code === "render/a11y");

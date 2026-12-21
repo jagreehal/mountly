@@ -24,20 +24,20 @@
     </script>
     <script type="module">
       import { createWidget } from "/packages/adapters/mountly-svelte/dist/index.js";
+      import { mount, unmount } from "/tests/fixtures/svelte-runtime-stub.js";
 
-      class HelloComponent {
-        constructor({ target, props }) {
-          const el = document.createElement("span");
-          el.textContent = String(props?.msg ?? "");
-          target.appendChild(el);
-          this.el = el;
-        }
-        $destroy() {
-          this.el?.remove();
-        }
+      function HelloComponent(target, props) {
+        const el = document.createElement("span");
+        el.textContent = String(props?.msg ?? "");
+        target.appendChild(el);
       }
 
-      const w = createWidget(HelloComponent, { shadow: true, styles: ".svelte-light{}" });
+      const w = createWidget(HelloComponent, {
+        mount,
+        unmount,
+        shadow: true,
+        styles: ".svelte-light{}",
+      });
       const img = document.getElementById("c");
       w.mount(img, { msg: "fallback" });
 

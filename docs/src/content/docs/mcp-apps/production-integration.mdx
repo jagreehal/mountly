@@ -8,7 +8,7 @@ tools, capability negotiation, and text fallback to an existing, unconnected
 `McpServer`.
 
 ```ts
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import { readMcpAppManifest } from "mountly-mcp/artifact";
 import { registerMcpApps } from "mountly-mcp/server";
 
@@ -45,9 +45,8 @@ ordinary tools, shutdown, telemetry, scaling, and deploy.
 
 ## MCP SDK v2 (2026-07-28)
 
-`registerMcpApps` takes the v2 SDK's `McpServer` from `@modelcontextprotocol/server`
-as well as the v1 one. A 2026-07-28 server is stateless and builds a server per
-request, so register the Views inside the factory:
+A 2026-07-28 server is stateless and builds a server per request, so register
+the Views inside the factory:
 
 ```ts
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
@@ -99,7 +98,7 @@ Keep the server package. Add a View app beside it (or under `views/`):
 2. Point `mountlyMcpViews` URIs at your namespace (`ui://weather/…`).
 3. Build → `dist/mountly-mcp.manifest.json`.
 4. In the server module: `readMcpAppManifest` + `registerMcpApps` before `connect`.
-5. Leave ordinary `server.tool(...)` registrations alone.
+5. Leave ordinary `server.registerTool(...)` registrations alone.
 6. Develop with `npx mountly-mcp dev --server ./path-to-unconnected-factory.mjs`.
 
 Default-export an unconnected `McpServer` (or a factory that returns one).
@@ -168,28 +167,23 @@ A Worker has no filesystem, so register the Views from the
 [views module](/mountly/mcp-apps/build-and-artifacts/#views-as-a-module)
 instead of from paths. `mountly-mcp/server` resolves to a Workers build through
 the `workerd` and `worker` export conditions, so it needs no `nodejs_compat`.
-Pair it with the MCP SDK's web-standard transport:
+Serve it with the SDK's `createMcpHandler`, which is web-standard:
 
 ```ts
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { registerMcpApps } from "mountly-mcp/server";
 import views from "./dist/mountly-mcp.views.js";
 
-export default {
-  async fetch(request: Request): Promise<Response> {
-    const server = new McpServer({ name: "tools", version: "1.0.0" });
-    await registerMcpApps(server, {
-      views: views.map((artifact) => ({ artifact })),
-      tools: [{ name: "lookup", resourceUri: "ui://tools/lookup", handler: lookup }],
-    });
-    const transport = new WebStandardStreamableHTTPServerTransport({
-      sessionIdGenerator: undefined,
-    });
-    await server.connect(transport);
-    return transport.handleRequest(request);
-  },
-};
+const handler = createMcpHandler(async () => {
+  const server = new McpServer({ name: "tools", version: "1.0.0" });
+  await registerMcpApps(server, {
+    views: views.map((artifact) => ({ artifact })),
+    tools: [{ name: "lookup", resourceUri: "ui://tools/lookup", handler: lookup }],
+  });
+  return server;
+});
+
+export default { fetch: (request: Request) => handler.fetch(request) };
 ```
 
 The Workers build has no `serveStdio`. Registering a View by path there throws,

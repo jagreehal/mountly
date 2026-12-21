@@ -12,16 +12,16 @@
     "mountly-react": "workspace:*",
     "mountly-svelte": "workspace:*",
     "mountly-vue": "workspace:*",
-    "react": "^19.2.8",
-    "react-dom": "^19.2.8",
-    "svelte": "^5.56.9",
-    "vue": "^3.5.41"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "svelte": "^5.63.0",
+    "vue": "^3.5.48"
   },
   "devDependencies": {
-    "@sveltejs/vite-plugin-svelte": "^7.3.0",
-    "@vitejs/plugin-react": "^6.0.5",
-    "@vitejs/plugin-vue": "^6.0.8",
-    "typescript": "^7.0.2",
-    "vite": "^8.2.1"
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@vitejs/plugin-react": "^6.3.1",
+    "@vitejs/plugin-vue": "^6.1.2",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
   }
 }

@@ -1,10 +1,10 @@
 import { globSync, readFileSync } from "node:fs";
 import { basename, dirname, extname, relative, resolve } from "node:path";
-import { parseAst, type Plugin, type Rollup, type UserConfig } from "vite";
+import type { Plugin, Rollup, UserConfig } from "vite";
 import { getFrameworkPeerExternals, type MountlyWidgetFramework } from "./externals.js";
 import { type ComponentDocs, extractDocs } from "./docs.js";
 import { type EmbedTypes, embedTypes } from "./types.js";
-import { extractProps, kebab, type PropSpec } from "./props.js";
+import { extractProps, kebab, parseProgram, type PropSpec } from "./props.js";
 
 export interface MountlyElementEntry {
   /** Browser-compatible component source, also importable directly by your app. */
@@ -575,7 +575,7 @@ export function shimWorkers(code: string): string | null {
       walk(child, node, outside ? shadowed : hidden);
     }
   };
-  walk(parseAst(code, { lang: "js" }), undefined, false);
+  walk(parseProgram(code, "js"), undefined, false);
   if (!callees.length) return null;
   let out = code;
   // Right to left, so earlier offsets stay valid.
@@ -802,7 +802,7 @@ export default createWidget(component[${JSON.stringify(element.entry.exportName 
       // component that needs them. Shadow roots need the opposite: one
       // stylesheet nothing injects, which each element adopts for itself.
       cssCodeSplit: !shadow,
-      rollupOptions: {
+      rolldownOptions: {
         ...(options.peer
           ? {
               external: [

@@ -1,7 +1,8 @@
-// Simulates a built bundle that exports three Svelte 4 widgets sharing
+// Simulates a built bundle that exports three Svelte widgets sharing
 // utility code. In a real project this is produced by Vite library mode
 // with multiple component imports concatenated through a single entry.
 import { createWidget } from "/packages/adapters/mountly-svelte/dist/index.js";
+import { mount, unmount } from "/tests/fixtures/svelte-runtime-stub.js";
 
 // Shared utility — each widget consumes it without needing its own copy.
 function badge(text, tone) {
@@ -11,57 +12,42 @@ function badge(text, tone) {
   return span;
 }
 
-class CounterCard {
-  constructor({ target, props }) {
-    this.root = document.createElement("div");
-    this.root.className = "card";
-    this.root.appendChild(badge("counter", "primary"));
-    this.value = props?.start ?? 0;
-    this.num = document.createElement("strong");
-    this.num.className = "num";
-    this.num.textContent = String(this.value);
-    this.root.appendChild(this.num);
-    target.appendChild(this.root);
-  }
-  $destroy() {
-    this.root?.remove();
-  }
+function CounterCard(target, props) {
+  const root = document.createElement("div");
+  root.className = "card";
+  root.appendChild(badge("counter", "primary"));
+  const value = props?.start ?? 0;
+  const num = document.createElement("strong");
+  num.className = "num";
+  num.textContent = String(value);
+  root.appendChild(num);
+  target.appendChild(root);
 }
 
-class ClockCard {
-  constructor({ target, props }) {
-    this.root = document.createElement("div");
-    this.root.className = "card";
-    this.root.appendChild(badge("clock", "info"));
-    const time = document.createElement("time");
-    time.className = "num";
-    time.textContent = props?.now ?? "12:00";
-    this.root.appendChild(time);
-    target.appendChild(this.root);
-  }
-  $destroy() {
-    this.root?.remove();
-  }
+function ClockCard(target, props) {
+  const root = document.createElement("div");
+  root.className = "card";
+  root.appendChild(badge("clock", "info"));
+  const time = document.createElement("time");
+  time.className = "num";
+  time.textContent = props?.now ?? "12:00";
+  root.appendChild(time);
+  target.appendChild(root);
 }
 
-class StatusCard {
-  constructor({ target, props }) {
-    this.root = document.createElement("div");
-    this.root.className = "card";
-    this.root.appendChild(badge("status", "success"));
-    const msg = document.createElement("p");
-    msg.className = "msg";
-    msg.textContent = props?.message ?? "OK";
-    this.root.appendChild(msg);
-    target.appendChild(this.root);
-  }
-  $destroy() {
-    this.root?.remove();
-  }
+function StatusCard(target, props) {
+  const root = document.createElement("div");
+  root.className = "card";
+  root.appendChild(badge("status", "success"));
+  const msg = document.createElement("p");
+  msg.className = "msg";
+  msg.textContent = props?.message ?? "OK";
+  root.appendChild(msg);
+  target.appendChild(root);
 }
 
 // Each export is a fully-formed WidgetModule. Sharing one bundle means
 // shared bytes for the `badge` helper and any future utility additions.
-export const counter = createWidget(CounterCard, { shadow: true });
-export const clock = createWidget(ClockCard, { shadow: true });
-export const status = createWidget(StatusCard, { shadow: true });
+export const counter = createWidget(CounterCard, { mount, unmount, shadow: true });
+export const clock = createWidget(ClockCard, { mount, unmount, shadow: true });
+export const status = createWidget(StatusCard, { mount, unmount, shadow: true });

@@ -55,7 +55,7 @@ describe("emitMeta openai/ui", () => {
       },
     });
 
-    story.then("the sidecar carries _meta['openai/ui']");
+    story.then("the declaration carries _meta['openai/ui']");
     expect(result._meta["openai/ui"]).toEqual({
       preferredDisplayMode: "fullscreen",
       availableDisplayModes: ["inline", "fullscreen"],
@@ -90,10 +90,9 @@ describe("registerMcpApps with OpenAI metadata", () => {
 
     const packageRequire = createRequire(join(packageRoot, "package.json"));
     const sdk = (path: string) => pathToFileURL(packageRequire.resolve(path)).href;
-    const [{ Client }, { InMemoryTransport }, { McpServer }] = await Promise.all([
-      import(sdk("@modelcontextprotocol/sdk/client/index.js")),
-      import(sdk("@modelcontextprotocol/sdk/inMemory.js")),
-      import(sdk("@modelcontextprotocol/sdk/server/mcp.js")),
+    const [{ Client }, { InMemoryTransport, McpServer }] = await Promise.all([
+      import(sdk("@modelcontextprotocol/client")),
+      import(sdk("@modelcontextprotocol/server")),
     ]);
 
     story.when("registerMcpApps installs the View with a global entrypoint tool");
@@ -233,7 +232,9 @@ describe("useOpenAIExtensions", () => {
       "openai/resources/write",
     ]);
     results["openai/resources/write"] = { outcome: "unknown" };
-    await expect(resources!.write(uri, { text: "b" })).rejects.toThrow();
+    await expect(resources!.write(uri, { text: "b" })).rejects.toThrow(
+      /Invalid discriminator value/,
+    );
 
     story.then("a resource update reaches its handlers until they unsubscribe");
     const updates: string[] = [];

@@ -1,9 +1,8 @@
 // Pure Svelte UI library. Knows nothing about mountly. The components
-// follow Svelte 4's class-component shape (`new Component({ target, props })`)
+// follow Svelte 5's function-component shape (`(target, props) => exports`)
 // because the fixture cannot run a Svelte compiler — in a real package
 // these would be `.svelte` files compiled by Vite. The same components
-// would render in any Svelte app via `new SignupCard({ target, props })`.
-
+// would render in any Svelte app via `mount(SignupCard, { target, props })`.
 function el(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -23,46 +22,29 @@ function el(tag, attrs = {}, children = []) {
   return node;
 }
 
-export class Button {
-  constructor({ target, props = {} }) {
-    const variant = props.variant ?? "default";
-    this.el = el("button", { class: `ui-btn ui-btn-${variant}` }, props.label ?? "");
-    if (props.onClick) this.el.addEventListener("click", props.onClick);
-    if (props.testid) this.el.setAttribute("data-testid", props.testid);
-    target.appendChild(this.el);
-  }
-  $destroy() {
-    this.el?.remove();
-  }
+export function Button(target, props = {}) {
+  const variant = props.variant ?? "default";
+  const button = el("button", { class: `ui-btn ui-btn-${variant}` }, props.label ?? "");
+  if (props.onClick) button.addEventListener("click", props.onClick);
+  if (props.testid) button.setAttribute("data-testid", props.testid);
+  target.appendChild(button);
 }
 
-export class Card {
-  constructor({ target, props = {} }) {
-    const tone = props.tone ?? "neutral";
-    this.body = el("div", { class: "ui-card-body" });
-    const children = [
-      props.title ? el("h3", { class: "ui-card-title" }, props.title) : null,
-      this.body,
-    ];
-    this.el = el("section", { class: `ui-card ui-card-${tone}` }, children);
-    target.appendChild(this.el);
-  }
-  $destroy() {
-    this.el?.remove();
-  }
+export function Card(target, props = {}) {
+  const tone = props.tone ?? "neutral";
+  const body = el("div", { class: "ui-card-body" });
+  const children = [props.title ? el("h3", { class: "ui-card-title" }, props.title) : null, body];
+  target.appendChild(el("section", { class: `ui-card ui-card-${tone}` }, children));
+  return { body };
 }
 
-export class Stack {
-  constructor({ target, props = {} }) {
-    this.el = el("div", {
-      class: "ui-stack",
-      style: { display: "flex", flexDirection: "column", gap: `${props.gap ?? 8}px` },
-    });
-    target.appendChild(this.el);
-  }
-  $destroy() {
-    this.el?.remove();
-  }
+export function Stack(target, props = {}) {
+  const root = el("div", {
+    class: "ui-stack",
+    style: { display: "flex", flexDirection: "column", gap: `${props.gap ?? 8}px` },
+  });
+  target.appendChild(root);
+  return { root };
 }
 
 export const __ui_id = "pure-svelte-ui-lib@1.0.0";

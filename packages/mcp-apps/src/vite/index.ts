@@ -1,6 +1,6 @@
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { basename, isAbsolute, join, resolve } from "node:path";
-import { parseAst, type BuildEnvironment, type Plugin, type UserConfig } from "vite";
+import { parseSync, type BuildEnvironment, type Plugin, type UserConfig } from "vite";
 import { MCP_APP_MANIFEST_FILE, writeMcpAppManifest } from "../artifact/index.js";
 import type { McpAppArtifact } from "../artifact/index.js";
 import { buildMcpResourceFromSource } from "../build/index.js";
@@ -53,18 +53,21 @@ async function writeViewsModule(path: string, artifacts: ReadonlyArray<McpAppArt
   );
 }
 
-export type MountlyMcpViteOptions = MountlyMcpViewOptions | MountlyMcpViewsOptions;
+/** One View this build selected, and the Vite environment that builds it. */
+export interface MountlyMcpViewEnvironment {
+  name: string;
+  app: MountlyMcpViewOptions;
+}
 
 export interface MountlyMcpViteApi {
   apps: ReadonlyArray<MountlyMcpViewOptions>;
   manifest?: string | false;
+  environments: ReadonlyArray<MountlyMcpViewEnvironment>;
+  /** The artifact each environment built, by environment name. */
+  artifacts: ReadonlyMap<string, McpAppArtifact>;
 }
 
-function isCollection(options: MountlyMcpViteOptions): options is MountlyMcpViewsOptions {
-  return "apps" in options;
-}
-
-function safeBuildName(name: string, index: number): string {
+function viewEnvironmentName(name: string, index: number): string {
   const safe = name.replace(/[^a-zA-Z0-9_-]/g, "_");
   return `mountly_mcp_${index}_${safe || "app"}`;
 }
@@ -137,7 +140,9 @@ function workerEdits(script: string, lang: "js" | "jsx" | "ts" | "tsx", imports:
     }
     for (const key in n) walk(n[key]);
   };
-  walk(parseAst(script, { lang }));
+  const { program, errors } = parseSync(`file.${lang}`, script, { lang, preserveParens: false });
+  if (errors.length > 0) throw new SyntaxError(errors[0]!.message);
+  walk(program);
   return edits;
 }
 
@@ -172,14 +177,14 @@ export function inlineWorkers(code: string, file = "view.ts"): string | null {
  * environment, so frameworks and CSS remain isolated while callers configure
  * the collection once.
  */
-export function mountlyMcpViews(options: MountlyMcpViteOptions): Plugin {
-  const configuredApps = isCollection(options) ? [...options.apps] : [options];
+export function mountlyMcpViews(options: MountlyMcpViewsOptions): Plugin {
+  const configuredApps = [...options.apps];
   const selectedForDev = process.env.MOUNTLY_MCP_SELECTED_APP;
   const apps = selectedForDev
     ? configuredApps.filter((app) => app.name === selectedForDev)
     : configuredApps;
-  const manifestOption = isCollection(options) ? options.manifest : undefined;
-  const moduleOption = isCollection(options) ? options.module : undefined;
+  const manifestOption = options.manifest;
+  const moduleOption = options.module;
   if (typeof moduleOption === "string" && !/\.m?js$/.test(moduleOption)) {
     throw new Error(
       `mountly-mcp: module must name a .js or .mjs file (received '${moduleOption}')`,
@@ -201,12 +206,13 @@ export function mountlyMcpViews(options: MountlyMcpViteOptions): Plugin {
     uris.add(app.uri);
   }
 
-  const environments = apps.map((app, index) => ({
-    app,
-    name: safeBuildName(app.name, index),
-    jsFile: `view-${index}-${basename(app.name)}.js`,
-    cssFile: `view-${index}-${basename(app.name)}.css`,
-  }));
+  const environments: Array<MountlyMcpViewEnvironment & { jsFile: string; cssFile: string }> =
+    apps.map((app, index) => ({
+      app,
+      name: viewEnvironmentName(app.name, index),
+      jsFile: `view-${index}-${basename(app.name)}.js`,
+      cssFile: `view-${index}-${basename(app.name)}.css`,
+    }));
   const byEnvironment = new Map(environments.map((environment) => [environment.name, environment]));
   const emitted = new Map<
     string,
@@ -219,10 +225,7 @@ export function mountlyMcpViews(options: MountlyMcpViteOptions): Plugin {
 
   function currentEnvironment(context: unknown) {
     const name = (context as { environment?: { name?: string } }).environment?.name;
-    return (
-      (name ? byEnvironment.get(name) : undefined) ??
-      (environments.length === 1 ? environments[0] : undefined)
-    );
+    return name ? byEnvironment.get(name) : undefined;
   }
 
   const plugin: Plugin = {
@@ -230,7 +233,12 @@ export function mountlyMcpViews(options: MountlyMcpViteOptions): Plugin {
     api: {
       // The CLI consumes this documented plugin interface instead of scraping
       // Vite's resolved build settings.
-      mountlyMcp: { apps: configuredApps, manifest: manifestOption } satisfies MountlyMcpViteApi,
+      mountlyMcp: {
+        apps: configuredApps,
+        manifest: manifestOption,
+        environments,
+        artifacts,
+      } satisfies MountlyMcpViteApi,
     },
     // After Vite core plugins: css-post writes the stylesheet in its own
     // closeBundle, and this plugin has to see the file to inline it.
@@ -250,8 +258,6 @@ export function mountlyMcpViews(options: MountlyMcpViteOptions): Plugin {
     },
 
     config(config, env): UserConfig {
-      const first = environments[0];
-      if (!first) throw new Error("mountly-mcp: configure at least one app");
       return {
         // An inline worker is one blob, so its own bundle must be one file too.
         ...(config.worker?.format ? {} : { worker: { format: "iife" as const } }),
@@ -260,24 +266,6 @@ export function mountlyMcpViews(options: MountlyMcpViteOptions): Plugin {
         // in a sandboxed iframe, where `process` is undefined and React
         // throw on their first environment check.
         define: { "process.env.NODE_ENV": JSON.stringify(env.mode) },
-        // Legacy `vite build` builds one environment. Preserve that zero-config
-        // path for single-View projects; multi-View projects use
-        // `mountly-mcp build`, which drives the environments below.
-        build: {
-          lib: {
-            entry: first.app.entry,
-            // IIFE so the bundle inlines into a single <script> with no import
-            // graph left to resolve inside the sandboxed iframe.
-            formats: ["iife"] as const,
-            name: "__mountlyMcpEntry0",
-            fileName: () => first.jsFile,
-            // Named explicitly: otherwise a lib build derives the stylesheet
-            // name from package.json and fails outright when there isn't one.
-            cssFileName: first.cssFile.replace(/\.css$/, ""),
-          },
-          // One stylesheet to inline; per-chunk CSS would strand imports.
-          cssCodeSplit: false,
-        },
         builder: {
           sharedPlugins: true,
           async buildApp(builder) {
@@ -304,11 +292,16 @@ export function mountlyMcpViews(options: MountlyMcpViteOptions): Plugin {
                 emptyOutDir: index === 0,
                 lib: {
                   entry: environment.app.entry,
+                  // IIFE so the bundle inlines into a single <script> with no import
+                  // graph left to resolve inside the sandboxed iframe.
                   formats: ["iife"] as const,
                   name: `__mountlyMcpEntry${index}`,
                   fileName: () => environment.jsFile,
+                  // Named explicitly: otherwise a lib build derives the stylesheet
+                  // name from package.json and fails outright when there isn't one.
                   cssFileName: environment.cssFile.replace(/\.css$/, ""),
                 },
+                // One stylesheet to inline; per-chunk CSS would strand imports.
                 cssCodeSplit: false,
               },
             },
@@ -323,12 +316,15 @@ export function mountlyMcpViews(options: MountlyMcpViteOptions): Plugin {
     },
 
     buildStart() {
-      const name = (this as { environment?: { name?: string } }).environment?.name;
-      if (apps.length > 1 && !byEnvironment.has(String(name))) {
+      const name = String((this as { environment?: { name?: string } }).environment?.name);
+      if (!byEnvironment.has(name)) {
         this.error(
-          "mountly-mcp: multi-View builds require 'mountly-mcp build' (or 'vite build --app') so Vite builds every environment",
+          "mountly-mcp: build Views with 'mountly-mcp build' or 'vite build', which build every View environment",
         );
       }
+      // A watch rebuild empties the out dir, so this View and the manifest get written again.
+      artifacts.delete(name);
+      manifestWritten = false;
     },
 
     generateBundle: {

@@ -159,18 +159,8 @@ export function eachMedia(
   if ((opts.fireIfMatching ?? true) && mql.matches) {
     handler({ element: fakeTarget, type: "media" });
   }
-  if (typeof mql.addEventListener === "function") {
-    mql.addEventListener("change", onChange);
-  } else {
-    mql.addListener(onChange);
-  }
-  const cleanup = () => {
-    if (typeof mql.removeEventListener === "function") {
-      mql.removeEventListener("change", onChange);
-    } else {
-      mql.removeListener(onChange);
-    }
-  };
+  mql.addEventListener("change", onChange);
+  const cleanup = () => mql.removeEventListener("change", onChange);
   onAbort(opts.signal, cleanup);
   return cleanup;
 }

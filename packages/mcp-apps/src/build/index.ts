@@ -67,7 +67,6 @@ export type BuildOptions = BuildSelfContainedOptions | BuildCdnOptions;
 
 export interface BuildResult {
   htmlPath: string;
-  metaPath: string;
   declaration: McpResourceDeclaration;
   artifact: McpAppArtifact;
 }
@@ -128,10 +127,9 @@ async function writeResource(options: WriteResourceOptions): Promise<BuildResult
     openaiUi: options.openaiUi,
   });
 
-  // Same values the sidecar declares, so the view's `ui/initialize` matches it.
+  // Same values the declaration carries, so the view's `ui/initialize` matches it.
   const config = {
     awaitToolResult: declaration.awaitToolResult,
-    displayModes: declaration.displayModes,
     streamToolInput: options.streamToolInput ?? false,
   };
 
@@ -154,20 +152,16 @@ async function writeResource(options: WriteResourceOptions): Promise<BuildResult
           config,
         });
 
-  const metaPath = `${options.output}.meta.json`;
   await writeFile(options.output, html, "utf8");
-  await writeFile(metaPath, JSON.stringify(declaration, null, 2), "utf8");
 
   const htmlPath = resolve(options.output);
   return {
     htmlPath,
-    metaPath: resolve(metaPath),
     declaration,
     artifact: {
       name: declaration.name,
       uri: declaration.uri,
       htmlPath,
-      metaPath: resolve(metaPath),
       declaration,
     },
   };

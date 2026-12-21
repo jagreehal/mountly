@@ -1,4 +1,4 @@
-import { parseAst } from "vite";
+import { parseSync } from "vite";
 
 /**
  * How an attribute string becomes a prop value. Derived from the component's
@@ -305,10 +305,36 @@ function onProp(event: string): string {
   return `on${event.replace(/(^|-)([a-z])/g, (_m, _dash, char: string) => char.toUpperCase())}`;
 }
 
+/** Parse a module, throwing on a syntax error. */
+export function parseProgram(
+  source: string,
+  lang: "js" | "ts" | "tsx",
+): ReturnType<typeof parseSync>["program"] {
+  const { program, errors } = parseSync(`file.${lang}`, source, { lang, preserveParens: false });
+  if (errors.length > 0) throw new SyntaxError(errors[0]!.message);
+  return program;
+}
+
 /** The `<script>` halves of an SFC, which is where all the types live. */
-export function scriptOf(code: string): string {
+function scriptOf(code: string): string {
   const blocks = [...code.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
   return blocks.join("\n");
+}
+
+export interface ParsedComponent {
+  /** The single-file component kind, read from the file extension. */
+  sfc: "vue" | "svelte" | undefined;
+  /** The parsed text: the whole file, or an SFC's `<script>` blocks. */
+  source: string;
+  body: Node[];
+}
+
+/** Parse a component file, reading only the `<script>` blocks of a `.vue` or `.svelte` file. */
+export function parseComponent(file: string, code: string): ParsedComponent {
+  const sfc = /\.(vue|svelte)$/.exec(file)?.[1] as ParsedComponent["sfc"];
+  const source = sfc ? scriptOf(code) : code;
+  const body = parseProgram(source, sfc ? "ts" : "tsx").body as unknown as Node[];
+  return { sfc, source, body };
 }
 
 /** `label` or `'aria-label'` — both name a prop. */
@@ -428,9 +454,7 @@ export interface ExtractOptions {
  */
 export function extractProps(code: string, options: ExtractOptions = {}): PropSpec[] | null {
   const file = options.file ?? "component.tsx";
-  const sfc = /\.(vue|svelte)$/.exec(file)?.[1];
-  const source = sfc ? scriptOf(code) : code;
-  const body = parseAst(source, { lang: sfc ? "ts" : "tsx" }).body as unknown as Node[];
+  const { sfc, body } = parseComponent(file, code);
   const types = localTypes(body);
 
   if (sfc === "vue") {

@@ -38,16 +38,17 @@
       import { attach, onTrigger } from "mountly/attach";
       __clearCssTextCache();
 
-      // Path 1: consume the pure Svelte library DIRECTLY via the
-      // class-component constructor. Same code path you'd use in a
-      // Svelte app: `new Card({ target, props })`.
+      // Path 1: consume the pure Svelte library DIRECTLY via `mount`.
+      // Same code path you'd use in a Svelte app:
+      // `mount(Card, { target, props })`.
       const ui = await import("/tests/fixtures/bridge-pure-svelte-lib.js");
+      const { mount } = await import("/tests/fixtures/svelte-runtime-stub.js");
       const directRoot = document.getElementById("direct-svelte");
-      const directCard = new ui.Card({
+      const directCard = mount(ui.Card, {
         target: directRoot,
         props: { tone: "primary", title: "Direct" },
       });
-      new ui.Button({
+      mount(ui.Button, {
         target: directCard.body,
         props: {
           variant: "primary",

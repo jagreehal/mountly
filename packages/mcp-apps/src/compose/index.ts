@@ -7,7 +7,7 @@
  * team's code loading on first use. When the user acts in a widget, the view
  * sends the agent a message naming the action and the page, so it edits that page.
  */
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import {
   RESOURCE_MIME_TYPE,
@@ -148,14 +148,14 @@ export function registerComposeApp(
       description,
       // It draws a page and changes nothing. Undeclared, a host assumes the opposite.
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
-      inputSchema: {
+      inputSchema: z.object({
         // Typed as an object, or some models send the spec as a string of JSON.
         spec: z
           .looseObject({ root: z.string(), elements: z.record(z.string(), z.unknown()) })
           .describe("The page."),
-      },
+      }),
       _meta: { ui: { resourceUri, visibility: ["model", "app"] } },
-    } as never,
+    },
     (async (args: { spec?: unknown }) => {
       let spec = args.spec as Spec;
       let errors = catalog.validate(spec);

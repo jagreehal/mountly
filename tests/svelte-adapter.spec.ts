@@ -63,7 +63,7 @@ test("style tag survives Svelte remount", async ({ page }) => {
   expect(result.styleStillPresent).toBe(true);
 });
 
-test("Svelte widget unmount calls $destroy and remount rebuilds", async ({ page }) => {
+test("Svelte widget unmount calls unmount and remount rebuilds", async ({ page }) => {
   story.given("the Svelte unmount fixture is loaded");
   await page.goto("http://localhost:5175/tests/fixtures/svelte-unmount.html");
   await page.waitForLoadState("networkidle");
@@ -217,9 +217,11 @@ test("Svelte widget exposes update() and applies new props", async ({ page }, te
   await page.waitForLoadState("networkidle");
   story.when("the component finishes mounting");
   await page.waitForFunction(() => (window as any).__result, null, { timeout: 8000 });
-  story.then("the initial text contains b");
+  story.then("the component re-renders with the new prop");
   const result = await page.evaluate(() => (window as any).__result);
-  expect(result.text).toContain("b");
+  expect(result.text).toBe("b");
+  story.and("the same component instance stays mounted");
+  expect(result.sameNode).toBe(true);
   const screenshotPath = testInfo.outputPath("update.png");
   await page.screenshot({ path: screenshotPath, fullPage: true });
   story.screenshot({ path: screenshotPath, alt: "Update props" });

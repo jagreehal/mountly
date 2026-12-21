@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { story } from "executable-stories-vitest";
-import { build } from "vite-plus";
+import { createBuilder } from "vite-plus";
 import { describe, expect, it } from "vite-plus/test";
 import { createMcpAppServer } from "../packages/mcp-apps/src/server/index";
 import { mountlyMcpViews } from "../packages/mcp-apps/src/vite/index";
@@ -22,24 +22,27 @@ describe("Views for a server with no filesystem", () => {
       writeFileSync(join(dir, "bridge.js"), "");
 
       story.given("a build with module: true");
-      await build({
-        root: dir,
-        logLevel: "silent",
-        plugins: [
-          mountlyMcpViews({
-            module: true,
-            apps: [
-              {
-                entry: join(dir, "src/view.ts"),
-                uri: "ui://lookup/view",
-                name: "lookup",
-                bridgeRuntimePath: join(dir, "bridge.js"),
-              },
-            ],
-          }),
-        ],
-        builder: {},
-      } as never);
+      const builder = await createBuilder(
+        {
+          root: dir,
+          logLevel: "silent",
+          plugins: [
+            mountlyMcpViews({
+              module: true,
+              apps: [
+                {
+                  entry: join(dir, "src/view.ts"),
+                  uri: "ui://lookup/view",
+                  name: "lookup",
+                  bridgeRuntimePath: join(dir, "bridge.js"),
+                },
+              ],
+            }),
+          ],
+        } as never,
+        false,
+      );
+      await builder.buildApp();
 
       story.then("the module exports each View with its HTML, and is typed");
       const views = (

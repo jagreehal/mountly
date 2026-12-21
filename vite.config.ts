@@ -25,6 +25,9 @@ export default defineConfig({
       "tests/**/*.spec.tsx",
     ],
     plugins: ["typescript"],
+    rules: {
+      "typescript/no-deprecated": "error",
+    },
     options: {
       typeAware: true,
       typeCheck: true,

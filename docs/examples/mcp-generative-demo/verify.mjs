@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { DEMO_TOOL, DEMO_URI, SAMPLE_SPECS, createDemoServer } from "./demo-core.mjs";
 
 export async function runVerification() {
@@ -77,12 +76,12 @@ export async function runVerification() {
       spec: SAMPLE_SPECS.revenue,
     });
 
-    // --- Sidecar reflects the spec-shaped resource declaration ---
-    const meta = JSON.parse(await readFile(`${built.htmlPath}.meta.json`, "utf8"));
+    // --- The build returns the spec-shaped resource declaration ---
+    const meta = built.declaration;
     assert.equal(meta.awaitToolResult, true);
     assert.equal(meta.mimeType, "text/html;profile=mcp-app");
     assert.equal(meta.protocolVersion, "2026-01-26");
-    assert.ok(Array.isArray(meta.displayModes));
+    assert.ok(Array.isArray(meta._meta.ui.availableDisplayModes));
 
     console.log("[mcp-generative-demo] verification passed");
     console.log(`- tool: ${DEMO_TOOL} (args drive which spec is returned)`);

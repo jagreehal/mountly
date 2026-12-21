@@ -1,9 +1,8 @@
-import { access, readFile } from "node:fs/promises";
-import { isDeepStrictEqual } from "node:util";
+import { readFile } from "node:fs/promises";
 import {
   MCP_APP_MANIFEST_FILE,
   McpAppConformanceError,
-  readMcpAppArtifact,
+  parseMcpAppSource,
   readMcpAppManifest,
   type ConformanceDiagnostic,
   type McpAppArtifact,
@@ -13,8 +12,6 @@ import { renderMcpAppArtifact } from "./render-artifact.js";
 export interface VerifyMcpAppsOptions {
   /** Canonical manifest. Defaults to `dist/mountly-mcp.manifest.json`. */
   manifestPath?: string;
-  /** Transitional single-View inputs when no manifest exists. */
-  htmlPaths?: ReadonlyArray<string>;
   /**
    * Load each View in a real browser and confirm the View mounts with content.
    *
@@ -49,76 +46,27 @@ export async function verifyMcpApps(
 ): Promise<McpAppConformanceReport> {
   const diagnostics: ConformanceDiagnostic[] = [];
   const artifacts: McpAppArtifact[] = [];
-  if (options.htmlPaths && options.htmlPaths.length > 0) {
-    for (const path of options.htmlPaths) {
-      try {
-        artifacts.push(await readMcpAppArtifact(path));
-      } catch (caught) {
-        if (caught instanceof McpAppConformanceError) diagnostics.push(...caught.diagnostics);
-        else
-          diagnostics.push(
-            error("verify/load", caught instanceof Error ? caught.message : String(caught)),
-          );
-      }
-    }
-  } else {
-    try {
-      const loaded = await readMcpAppManifest(
-        options.manifestPath ?? `dist/${MCP_APP_MANIFEST_FILE}`,
+  const manifestPath = options.manifestPath ?? `dist/${MCP_APP_MANIFEST_FILE}`;
+  try {
+    const loaded = await readMcpAppManifest(manifestPath);
+    artifacts.push(...loaded.artifacts);
+  } catch (caught) {
+    if (caught instanceof McpAppConformanceError) diagnostics.push(...caught.diagnostics);
+    else
+      diagnostics.push(
+        error("verify/load", caught instanceof Error ? caught.message : String(caught)),
       );
-      for (const declared of loaded.artifacts) {
-        try {
-          const actual = await readMcpAppArtifact(declared.htmlPath, declared.uri);
-          if (actual.name !== declared.name) {
-            diagnostics.push(
-              error(
-                "manifest/name-mismatch",
-                `manifest app '${declared.name}' points to artifact '${actual.name}'`,
-                loaded.path,
-              ),
-            );
-          }
-          if (!isDeepStrictEqual(actual.declaration, declared.declaration)) {
-            diagnostics.push(
-              error(
-                "manifest/declaration-mismatch",
-                `manifest declaration for '${declared.name}' does not match its metadata file`,
-                loaded.path,
-              ),
-            );
-          }
-          artifacts.push(actual);
-        } catch (caught) {
-          if (caught instanceof McpAppConformanceError) diagnostics.push(...caught.diagnostics);
-          else
-            diagnostics.push(
-              error("verify/load", caught instanceof Error ? caught.message : String(caught)),
-            );
-        }
-      }
-    } catch (caught) {
-      if (caught instanceof McpAppConformanceError) diagnostics.push(...caught.diagnostics);
-      else
-        diagnostics.push(
-          error("verify/load", caught instanceof Error ? caught.message : String(caught)),
-        );
-    }
   }
 
-  const names = new Set<string>();
-  const uris = new Set<string>();
   for (const artifact of artifacts) {
-    if (names.has(artifact.name)) {
-      diagnostics.push(error("manifest/duplicate-name", `duplicate app name '${artifact.name}'`));
-    }
-    if (uris.has(artifact.uri)) {
-      diagnostics.push(error("manifest/duplicate-uri", `duplicate app uri '${artifact.uri}'`));
-    }
-    names.add(artifact.name);
-    uris.add(artifact.uri);
     try {
-      await Promise.all([access(artifact.htmlPath), access(artifact.metaPath)]);
       const html = await readFile(artifact.htmlPath, "utf8");
+      try {
+        parseMcpAppSource({ ...artifact, html });
+      } catch (caught) {
+        if (!(caught instanceof McpAppConformanceError)) throw caught;
+        diagnostics.push(...caught.diagnostics);
+      }
       if (!html.includes("ui/initialize") || !html.includes("ui/notifications/initialized")) {
         diagnostics.push(
           error(
@@ -134,7 +82,7 @@ export async function verifyMcpApps(
           warning(
             "artifact/description",
             `View '${artifact.name}' has no description`,
-            artifact.metaPath,
+            manifestPath,
           ),
         );
       }

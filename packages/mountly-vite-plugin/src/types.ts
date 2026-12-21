@@ -11,7 +11,6 @@
  * wire-kind type. A miss only loosens a type, so the analysis stays simple.
  */
 import { dirname, resolve as resolvePath } from "node:path";
-import { parseAst } from "vite";
 import {
   eventName,
   findExport,
@@ -20,10 +19,10 @@ import {
   macroCall,
   membersOf,
   propsType,
-  scriptOf,
   svelteProps,
   type ExtractOptions,
   type Node,
+  parseComponent,
 } from "./props.js";
 
 export interface EmbedTypes {
@@ -57,9 +56,7 @@ interface Module {
 }
 
 function parseModule(file: string, code: string): Module {
-  const sfc = /\.(vue|svelte)$/.exec(file)?.[1];
-  const source = sfc ? scriptOf(code) : code;
-  const body = parseAst(source, { lang: sfc ? "ts" : "tsx" }).body as unknown as Node[];
+  const { source, body } = parseComponent(file, code);
   const mod: Module = {
     file,
     source,
