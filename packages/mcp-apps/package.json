@@ -1,6 +1,6 @@
 {
   "name": "mountly-mcp",
-  "version": "6.0.0",
+  "version": "7.0.0",
   "description": "Build MCP Apps (SEP-1865) views from React components — new or existing. One build emits the ui:// resource, its App manifest, and the MCP server wiring.",
   "keywords": [
     "chatgpt",
@@ -120,8 +120,8 @@
   },
   "dependencies": {
     "@modelcontextprotocol/ext-apps": "^2.2.0",
-    "mountly": "^1.3.0",
-    "mountly-react": "^3.0.0",
+    "mountly": "^2.0.0",
+    "mountly-react": "^3.0.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -152,7 +152,7 @@
     "@openai/mcp-extensions": "^0.3.0",
     "ai": "^7.0.65",
     "axe-core": ">=4.10.0",
-    "mountly-compose": "^0.2.0",
+    "mountly-compose": "^0.2.1",
     "playwright": ">=1.62.1",
     "react": "^19",
     "react-dom": "^19",
