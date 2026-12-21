@@ -21,9 +21,8 @@ await mkdir(SANDBOX_DIR, { recursive: true });
 
 const { built, cleanup } = await createDemoServer();
 await copyFile(built.htmlPath, join(HOST_DIR, "view.html"));
-await copyFile(`${built.htmlPath}.meta.json`, join(HOST_DIR, "view.html.meta.json"));
 const viewHtml = await readFile(built.htmlPath, "utf8");
-const viewMeta = JSON.parse(await readFile(`${built.htmlPath}.meta.json`, "utf8"));
+const viewMeta = built.declaration;
 await cleanup();
 
 const cspMeta = viewMeta._meta?.ui?.csp ?? {};
@@ -51,11 +50,11 @@ const hostIndex = `<!doctype html>
   * { box-sizing: border-box; }
   body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--fg); font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; display: grid; grid-template-rows: auto 1fr; }
   header { padding: 18px 24px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-  header h1 { margin: 0; font-size: 16px; font-weight: 600; }
+  header h1 { margin: 0; font-size: 20px; font-weight: 600; }
   header p { margin: 0; color: var(--muted); font-size: 13px; }
   .btn { appearance: none; border: 1px solid var(--border); background: transparent; color: var(--fg); padding: 6px 12px; border-radius: 6px; font: inherit; cursor: pointer; }
   .btn:hover { border-color: var(--accent); color: var(--accent); }
-  .btn[data-active="true"] { background: var(--accent); color: white; border-color: var(--accent); }
+  .btn[data-active="true"] { background: var(--accent); color: var(--bg); border-color: var(--accent); }
   main { display: grid; grid-template-columns: minmax(420px, 1fr) 360px; gap: 20px; padding: 24px; align-items: start; }
   iframe { width: 100%; height: 460px; border: 1px solid var(--border); border-radius: 12px; background: white; }
   .panel { border: 1px solid var(--border); border-radius: 12px; padding: 16px; background: color-mix(in srgb, var(--bg) 60%, transparent); }
@@ -249,7 +248,7 @@ const hostIndex = `<!doctype html>
 `;
 
 // The sandbox proxy is the security boundary — it builds the CSP from the
-// sidecar and decides what the view may execute. Served from the package so
+// View's declaration and decides what the view may execute. Served from the package so
 // this demo cannot drift from what `mountly-mcp dev` enforces.
 const sandboxProxy = await sandboxProxyHtml(`http://localhost:${HOST_PORT}`);
 

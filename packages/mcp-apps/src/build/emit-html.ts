@@ -1,16 +1,14 @@
 import { MCP_APPS_PROTOCOL_VERSION } from "../schema.js";
-import type { McpUiDisplayMode } from "@modelcontextprotocol/ext-apps";
 import { escapeInlineScript, serializeInlineScriptValue } from "../html.js";
 
 /**
  * Runtime config the emitted HTML hands to the inlined bridge
  * (`bridge/iframe-entry.ts` reads these off `globalThis`). Without it the view
- * falls back to `awaitToolResult: true` / `availableDisplayModes: ["inline"]`,
- * regardless of what the build declared in the sidecar.
+ * falls back to `awaitToolResult: true` / `streamToolInput: false`,
+ * regardless of what the build declared.
  */
 export interface EmitHtmlConfig {
   awaitToolResult?: boolean;
-  displayModes?: ReadonlyArray<McpUiDisplayMode>;
   streamToolInput?: boolean;
 }
 
@@ -56,11 +54,6 @@ function configScript(config: EmitHtmlConfig | undefined): string[] {
   if (config.awaitToolResult !== undefined) {
     assignments.push(
       `globalThis.__mountlyMcpAwaitToolResult__=${serializeInlineScriptValue(config.awaitToolResult)};`,
-    );
-  }
-  if (config.displayModes !== undefined) {
-    assignments.push(
-      `globalThis.__mountlyMcpAvailableDisplayModes__=${serializeInlineScriptValue(config.displayModes)};`,
     );
   }
   if (config.streamToolInput !== undefined) {

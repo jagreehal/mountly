@@ -51,12 +51,12 @@ export function parseJson(text) {
 /** Jev answers the composer's choice questions natively. */
 export async function jevEvaluator(usage) {
   const { createTypeSafeAi } = await import("@ai-sdk/typesafe-ai");
-  const { experimental_evaluate: evaluate } = await import("ai");
-  const model = createTypeSafeAi({ apiKey: process.env.TYPESAFE_API_KEY }).evaluationModel(
+  const { experimental_decide: decide } = await import("ai");
+  const model = createTypeSafeAi({ apiKey: process.env.TYPESAFE_API_KEY }).decisionModel(
     "jev-latest",
   );
   return async ({ state, questions, signal }) => {
-    const result = await evaluate({
+    const result = await decide({
       model,
       state: JSON.parse(JSON.stringify(state)),
       questions,

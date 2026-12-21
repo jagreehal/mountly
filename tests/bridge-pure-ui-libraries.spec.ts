@@ -76,7 +76,7 @@ test.describe("Bridge pattern: framework-agnostic UI library + mountly", () => {
     story.screenshot({ path: screenshotPath, alt: "Bridge Vue host" });
   });
 
-  test("Svelte: pure UI library renders both directly via class constructors AND through the mountly bridge", async ({
+  test("Svelte: pure UI library renders both directly via mount() AND through the mountly bridge", async ({
     page,
   }) => {
     await page.goto(`${HOST}/tests/fixtures/bridge-svelte-host.html`);

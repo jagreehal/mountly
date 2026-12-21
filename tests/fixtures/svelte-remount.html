@@ -24,19 +24,15 @@
     </script>
     <script type="module">
       import { createWidget } from "/packages/adapters/mountly-svelte/dist/index.js";
+      import { mount, unmount } from "/tests/fixtures/svelte-runtime-stub.js";
 
-      class TComponent {
-        constructor({ target, props }) {
-          this.el = document.createElement("div");
-          this.el.textContent = String(props?.msg ?? "");
-          target.appendChild(this.el);
-        }
-        $destroy() {
-          this.el?.remove();
-        }
+      function TComponent(target, props) {
+        const el = document.createElement("div");
+        el.textContent = String(props?.msg ?? "");
+        target.appendChild(el);
       }
 
-      const w = createWidget(TComponent, { shadow: true, styles: ".x{}" });
+      const w = createWidget(TComponent, { mount, unmount, shadow: true, styles: ".x{}" });
       const c = document.getElementById("c");
       w.mount(c, { msg: "first" });
       w.mount(c, { msg: "second" });

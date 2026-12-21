@@ -17,17 +17,17 @@ pnpm build
 
 Outputs:
 
-- `dist/index.js` — self-contained (React/Vue/Svelte bundled)
-- `dist/peer.js` — peer build (host supplies framework via import map)
+- `dist/index.js`: an ESM build that leaves `react`, `react-dom`, `mountly` and `mountly-react` external. The host provides them through its import map or bundler.
+- `dist/index.d.ts`: type declarations.
 
 ## Publish to your CDN
 
-Upload `dist/peer.js` (and source map) to your CDN, then register the URL in your host manifest:
+Upload `dist/index.js` to your CDN, then register the URL in your host manifest:
 
 ```json
 {
   "id": "{{name}}",
-  "url": "https://cdn.example.com/{{name}}@1.0.0/dist/peer.js"
+  "url": "https://cdn.example.com/{{name}}@1.0.0/dist/index.js"
 }
 ```
 

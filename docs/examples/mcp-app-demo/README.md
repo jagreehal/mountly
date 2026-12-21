@@ -62,7 +62,7 @@ Boots an in-process MCP server + client, asserts:
   `PaymentBreakdown` component,
 - the tool returns the right `structuredContent` for both `plan: "annual"`
   and `plan: "monthly"`,
-- the sidecar declares `protocolVersion: "2026-01-26"` and `awaitToolResult: true`.
+- the declaration carries `protocolVersion: "2026-01-26"` and `awaitToolResult: true`.
 
 ## Preview in a browser (with sandbox proxy)
 

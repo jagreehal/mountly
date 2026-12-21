@@ -208,9 +208,6 @@ export function setVertical(vertical: VerticalEntry): void {
   });
 }
 
-/** Dynamically import a remote by bare specifier (import map) or URL. Alias for `loadVertical`. */
-export const importRemote = loadVertical;
-
 /**
  * Dynamically import a vertical module and return an export (or the whole module).
  * `idOrUrl` may be a bare specifier already in the import map or an absolute URL.

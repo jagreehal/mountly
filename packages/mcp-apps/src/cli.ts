@@ -6,7 +6,8 @@
  */
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { startDevHost } from "./dev/index.js";
+import { startDevHost, type DevHost } from "./dev/index.js";
+import type { McpAppArtifact } from "./artifact/declaration.js";
 import type { ConnectedMcpServer } from "./dev/connect-server.js";
 import { CLI_ERROR_CODES, cliError } from "./errors.js";
 import type { MountlyMcpViteApi, MountlyMcpViewOptions } from "./vite/index.js";
@@ -22,7 +23,6 @@ interface Args {
 
 interface VerifyArgs {
   manifest?: string;
-  html: string[];
   strict: boolean;
   render: boolean;
   json: boolean;
@@ -69,7 +69,7 @@ function parseArgs(argv: ReadonlyArray<string>): Args {
 }
 
 function parseVerifyArgs(argv: ReadonlyArray<string>): VerifyArgs {
-  const args: VerifyArgs = { html: [], strict: false, render: false, json: false };
+  const args: VerifyArgs = { strict: false, render: false, json: false };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     const next = (): string => {
@@ -85,7 +85,6 @@ function parseVerifyArgs(argv: ReadonlyArray<string>): VerifyArgs {
       return value;
     };
     if (arg === "--manifest" || arg === "-m") args.manifest = next();
-    else if (arg === "--html") args.html.push(next());
     else if (arg === "--strict") args.strict = true;
     else if (arg === "--render") args.render = true;
     else if (arg === "--json") args.json = true;
@@ -93,16 +92,9 @@ function parseVerifyArgs(argv: ReadonlyArray<string>): VerifyArgs {
       throw cliError(
         CLI_ERROR_CODES.UNKNOWN_OPTION,
         `unknown verify option '${arg}'`,
-        "Options: --manifest --html --strict --render --json",
+        "Options: --manifest --strict --render --json",
       );
     }
-  }
-  if (args.manifest && args.html.length > 0) {
-    throw cliError(
-      CLI_ERROR_CODES.UNKNOWN_OPTION,
-      "verify accepts either --manifest or --html, not both",
-      "Use: mountly-mcp verify   OR   mountly-mcp verify --html dist/dashboard.html",
-    );
   }
   return args;
 }
@@ -165,7 +157,6 @@ Dev / build options:
 
 Verify options:
   -m, --manifest <path>  manifest to verify (default: dist/mountly-mcp.manifest.json)
-      --html <path>      transitional single-View HTML; repeat for several
       --strict           fail when warnings are present
       --render           require each View to mount with content in Chromium (needs playwright)
       --json             output the conformance report as JSON
@@ -191,7 +182,6 @@ async function verify(args: VerifyArgs): Promise<void> {
   const { formatConformanceReport, verifyMcpApps } = await import("./testing/index.js");
   const report = await verifyMcpApps({
     manifestPath: args.manifest,
-    htmlPaths: args.html.length > 0 ? args.html : undefined,
     render: args.render,
   });
   process.stdout.write(
@@ -207,7 +197,7 @@ async function verify(args: VerifyArgs): Promise<void> {
 async function loadViewOptions(
   configFile: string | undefined,
   appName: string | undefined,
-): Promise<{ options: MountlyMcpViewOptions; outDir: string; root: string }> {
+): Promise<MountlyMcpViewOptions> {
   const { loadConfigFromFile } = await import("vite");
   const loaded = await loadConfigFromFile({ command: "build", mode: "development" }, configFile);
   if (!loaded) {
@@ -246,29 +236,27 @@ async function loadViewOptions(
       `Available: ${apps.map((app) => app.name).join(", ")}`,
     );
   }
-  return {
-    options: selected,
-    outDir: (loaded.config.build?.outDir as string | undefined) ?? "dist",
-    root: (loaded.config.root as string | undefined) ?? process.cwd(),
-  };
+  return selected;
 }
 
 /**
- * Vite empties the out dir at the start of every build and the plugin writes
- * the resource in `closeBundle`, so the watcher's END event can arrive while
- * the files are still missing. Wait for the artifact rather than trusting the
- * event ordering — this also covers a build that failed and wrote nothing.
+ * The plugin writes the resource in `closeBundle`, so the watcher's END event
+ * can arrive before the View exists. Wait for the plugin to record the artifact
+ * rather than trusting the event ordering; this also covers a failed build.
  */
-async function waitForFile(path: string, timeoutMs = 15_000): Promise<void> {
+async function waitForArtifact(
+  artifacts: ReadonlyMap<string, McpAppArtifact>,
+  environment: string,
+  timeoutMs = 15_000,
+): Promise<McpAppArtifact> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
-    try {
-      await readFile(path);
-      return;
-    } catch {
-      if (Date.now() > deadline) throw new Error(`mountly-mcp: timed out waiting for ${path}`);
-      await new Promise((done) => setTimeout(done, 50));
+    const artifact = artifacts.get(environment);
+    if (artifact) return artifact;
+    if (Date.now() > deadline) {
+      throw new Error(`mountly-mcp: timed out waiting for the ${environment} build`);
     }
+    await new Promise((done) => setTimeout(done, 50));
   }
 }
 
@@ -285,7 +273,7 @@ async function loadFixtures(path: string | undefined): Promise<Record<string, un
 }
 
 async function dev(args: Args): Promise<void> {
-  const { options, outDir, root } = await loadViewOptions(args.config, args.app);
+  const options = await loadViewOptions(args.config, args.app);
   const fixtures = await loadFixtures(args.fixtures);
 
   // Connected after the first build, not here: a server module typically reads
@@ -293,28 +281,41 @@ async function dev(args: Args): Promise<void> {
   let server: ConnectedMcpServer | undefined;
   let toolName: string | undefined;
 
-  const { build } = await import("vite");
-  const htmlPath = options.output
-    ? resolve(root, options.output)
-    : resolve(root, outDir, `${options.name}.html`);
+  const { createBuilder } = await import("vite");
 
   // A watching build: vite rebuilds on change, and each rebuild bumps the
   // version the browser is polling, which reloads it.
-  let host: Awaited<ReturnType<typeof startDevHost>> | undefined;
+  let host: DevHost | undefined;
   let started = false;
 
   const previousSelectedApp = process.env.MOUNTLY_MCP_SELECTED_APP;
   process.env.MOUNTLY_MCP_SELECTED_APP = options.name;
-  const watcher = await build({
-    configFile: args.config ?? undefined,
-    build: { watch: {} },
-    logLevel: "warn",
-  }).finally(() => {
+  let artifacts: ReadonlyMap<string, McpAppArtifact> = new Map();
+  let environment = "";
+  const watcher = await (async () => {
+    const builder = await createBuilder(
+      { configFile: args.config ?? undefined, build: { watch: {} }, logLevel: "warn" },
+      false,
+    );
+    const api = (
+      builder.config.plugins.find((plugin) => plugin.api?.mountlyMcp)?.api as
+        | { mountlyMcp: MountlyMcpViteApi }
+        | undefined
+    )?.mountlyMcp;
+    const selected = api?.environments.find((item) => item.app.name === options.name);
+    const target = selected && builder.environments[selected.name];
+    if (!api || !selected || !target) {
+      throw new Error(`mountly-mcp: no Vite environment for View '${options.name}'`);
+    }
+    artifacts = api.artifacts;
+    environment = selected.name;
+    return builder.build(target);
+  })().finally(() => {
     if (previousSelectedApp === undefined) delete process.env.MOUNTLY_MCP_SELECTED_APP;
     else process.env.MOUNTLY_MCP_SELECTED_APP = previousSelectedApp;
   });
 
-  // `build({ watch })` returns a rollup watcher; the first BUNDLE_END means the
+  // A watching `builder.build()` returns a rollup watcher; the first BUNDLE_END means the
   // View exists on disk and the host has something to serve.
   const rollupWatcher = watcher as unknown as {
     on(event: "event", cb: (e: { code: string; error?: Error }) => void): void;
@@ -328,7 +329,7 @@ async function dev(args: Args): Promise<void> {
     }
     if (event.code !== "END") return;
     if (started) {
-      void waitForFile(`${htmlPath}.meta.json`).then(
+      void waitForArtifact(artifacts, environment).then(
         () => {
           host?.reload();
           process.stdout.write("mountly-mcp: rebuilt\n");
@@ -339,7 +340,7 @@ async function dev(args: Args): Promise<void> {
     }
     started = true;
     void (async () => {
-      await waitForFile(`${htmlPath}.meta.json`);
+      const artifact = await waitForArtifact(artifacts, environment);
       if (args.server) {
         const { connectMcpServer } = await import("./dev/connect-server.js");
         server = await connectMcpServer(args.server);
@@ -353,7 +354,7 @@ async function dev(args: Args): Promise<void> {
         }
       }
       host = await startDevHost({
-        htmlPath,
+        artifact,
         fixtures,
         toolInput: {},
         toolName,
@@ -364,7 +365,7 @@ async function dev(args: Args): Promise<void> {
         `\n  mountly-mcp dev\n` +
           `  host     ${host.hostUrl}\n` +
           `  sandbox  ${host.sandboxUrl}\n` +
-          `  view     ${htmlPath}\n` +
+          `  view     ${artifact.htmlPath}\n` +
           `  fixtures ${Object.keys(fixtures).length || (server ? "none, calling the tool with no arguments" : "none, pass --fixtures")}\n` +
           `  server   ${server ? `${args.server} → ${toolName ?? "no tool bound to " + options.uri}` : "none — fixtures deliver directly"}\n\n` +
           `  watching for changes; ctrl+c to stop\n\n`,

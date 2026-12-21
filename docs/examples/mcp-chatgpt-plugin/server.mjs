@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import { OpenAIFileEntrypointInputSchema } from "@openai/mcp-extensions/server";
 import { readMcpAppManifest } from "mountly-mcp/artifact";
 import { enableOpenAiExtensions, openaiUiToolMeta } from "mountly-mcp/openai/server";
@@ -15,7 +15,7 @@ export const DEPLOYS = [
 ];
 
 /**
- * MCP Apps server (SDK v1). One View, three ChatGPT surfaces:
+ * MCP Apps server. One View, three ChatGPT surfaces:
  * inline in chat, the sidebar (`global`), and a `.log` file viewer (`file`).
  * Claude, VS Code and other hosts ignore `openai/ui` and render it inline.
  */

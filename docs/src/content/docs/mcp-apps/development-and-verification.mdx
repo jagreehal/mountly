@@ -120,14 +120,6 @@ axe runs through the debugger protocol rather than as page script, so it reaches
 the View without the CSP granting `unsafe-eval`. The audit sees the same
 document a host would render, under the same restrictions.
 
-Transitional builds without a manifest can pass one or more HTML files:
-
-```bash
-npx mountly-mcp verify --html dist/first.html --html dist/second.html
-```
-
-Use either `--manifest` or `--html`, not both.
-
 ## Programmatic conformance
 
 The CLI and test runners share the same engine:

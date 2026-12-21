@@ -3,7 +3,8 @@ import { defineConfig } from "tsup";
 export default defineConfig({
   entry: ["src/index.ts"],
   format: ["esm"],
-  dts: true,
+  // Declarations come from `tsc` in the build script: TypeScript 7 has no
+  // compiler API for tsup's dts step.
   clean: true,
   // CSS is imported as a string and handed to createWidget for shadow-root
   // injection — bundle it as text, not as a side-effect stylesheet.

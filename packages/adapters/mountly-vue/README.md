@@ -36,4 +36,4 @@ widget.unmount(container);
 
 ## License
 
-MIT
+Apache-2.0

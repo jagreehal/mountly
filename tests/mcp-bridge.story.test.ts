@@ -167,10 +167,7 @@ describe("runBridge — lifecycle integration", () => {
       unmount: () => undefined,
     };
 
-    const app = new McpViewClient(
-      { name: "t", version: "0" },
-      { availableDisplayModes: ["inline"] },
-    );
+    const app = new McpViewClient({ name: "t", version: "0" }, {});
     const connect = vi.spyOn(McpViewClient.prototype, "connect").mockResolvedValue(undefined);
     try {
       const bridge = runBridge({ app, view, container, awaitToolResult: false });

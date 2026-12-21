@@ -1,0 +1,5 @@
+<script lang="ts">
+  let { message = "Hello from {{name}}" }: { message?: string } = $props();
+</script>
+
+<div class="ui-card">{message}</div>

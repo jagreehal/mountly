@@ -1,6 +1,5 @@
 import { createServer } from "node:http";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { typesIn } from "mountly-compose";
 
 /** Runs in the page: one new sandboxed frame per tool result, sized by the view. */

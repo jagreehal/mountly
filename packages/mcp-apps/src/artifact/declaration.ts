@@ -21,8 +21,6 @@ export interface McpAppArtifact {
   uri: string;
   /** Absolute path to the self-contained View HTML. */
   htmlPath: string;
-  /** Absolute path to the transitional per-View sidecar. */
-  metaPath: string;
   declaration: McpResourceDeclaration;
 }
 
@@ -31,8 +29,6 @@ export interface McpAppManifestEntry {
   uri: string;
   /** Path relative to the manifest, unless explicitly absolute. */
   html: string;
-  /** Path relative to the manifest, unless explicitly absolute. */
-  meta: string;
   declaration: McpResourceDeclaration;
 }
 
@@ -83,7 +79,7 @@ export function inspectMcpResourceDeclaration(
   if (candidate.protocolVersion !== LATEST_PROTOCOL_VERSION) {
     add(
       "artifact/protocol-version",
-      `sidecar protocolVersion must be '${LATEST_PROTOCOL_VERSION}' (received '${String(candidate.protocolVersion)}')`,
+      `declaration protocolVersion must be '${LATEST_PROTOCOL_VERSION}' (received '${String(candidate.protocolVersion)}')`,
     );
   }
   if (typeof candidate.uri !== "string" || !candidate.uri.startsWith("ui://")) {
@@ -95,23 +91,27 @@ export function inspectMcpResourceDeclaration(
   if (candidate.mimeType !== RESOURCE_MIME_TYPE) {
     add(
       "artifact/mime-type",
-      `sidecar mimeType must be '${RESOURCE_MIME_TYPE}' (received '${String(candidate.mimeType)}')`,
+      `declaration mimeType must be '${RESOURCE_MIME_TYPE}' (received '${String(candidate.mimeType)}')`,
     );
   }
   if (typeof candidate.awaitToolResult !== "boolean") {
     add("artifact/await-tool-result", "awaitToolResult must be a boolean");
   }
-  if (
-    !Array.isArray(candidate.displayModes) ||
-    candidate.displayModes.length === 0 ||
-    candidate.displayModes.some((mode) => !McpUiDisplayModeSchema.safeParse(mode).success)
-  ) {
-    add("artifact/display-modes", "displayModes must contain supported MCP Apps display modes");
-  }
   const meta = object(candidate._meta);
   const ui = meta && object(meta.ui);
   if (!ui || !McpUiResourceMetaSchema.safeParse(ui).success) {
     add("artifact/resource-meta", "_meta.ui must be valid MCP Apps resource metadata");
+  }
+  const modes = ui?.availableDisplayModes;
+  if (
+    !Array.isArray(modes) ||
+    modes.length === 0 ||
+    modes.some((mode) => !McpUiDisplayModeSchema.safeParse(mode).success)
+  ) {
+    add(
+      "artifact/display-modes",
+      "_meta.ui.availableDisplayModes must contain supported MCP Apps display modes",
+    );
   }
   return diagnostics;
 }
@@ -137,7 +137,7 @@ export interface McpAppSource {
   html: string;
 }
 
-/** Check an in-memory View the way `readMcpAppArtifact` checks one on disk. */
+/** Check a View's HTML and declaration before a server registers it. */
 export function parseMcpAppSource(value: McpAppSource, expectedUri?: string): McpAppSource {
   const source = value.name ? `view '${value.name}'` : "in-memory view";
   if (typeof value.html !== "string" || !/^\s*<!doctype html>/i.test(value.html)) {

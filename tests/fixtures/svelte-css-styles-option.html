@@ -16,21 +16,19 @@
     <script type="module">
       import { __clearCssTextCache } from "/packages/mountly/dist/assets.js";
       import { createWidget } from "/packages/adapters/mountly-svelte/dist/index.js";
+      import { mount, unmount } from "/tests/fixtures/svelte-runtime-stub.js";
       __clearCssTextCache();
 
-      class HelloComponent {
-        constructor({ target, props }) {
-          this.el = document.createElement("span");
-          this.el.className = "styled-widget";
-          this.el.textContent = String(props?.msg ?? "");
-          target.appendChild(this.el);
-        }
-        $destroy() {
-          this.el?.remove();
-        }
+      function HelloComponent(target, props) {
+        const el = document.createElement("span");
+        el.className = "styled-widget";
+        el.textContent = String(props?.msg ?? "");
+        target.appendChild(el);
       }
 
       const widget = createWidget(HelloComponent, {
+        mount,
+        unmount,
         shadow: true,
         styles: ".styled-widget{color:rgb(11, 22, 33)}",
       });

@@ -484,7 +484,7 @@ export function mountlyHostPlugin(options: MountlyHostPluginOptions): Plugin {
 
       return {
         build: {
-          rollupOptions: {
+          rolldownOptions: {
             external,
           },
         },

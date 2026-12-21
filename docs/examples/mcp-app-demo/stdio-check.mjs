@@ -8,8 +8,8 @@
  *
  *   pnpm --filter mcp-app-demo verify:stdio
  */
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { Client } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -73,8 +73,8 @@ const check = (label, ok, detail = "") =>
     JSON.stringify(content?._meta?.ui),
   );
   check(
-    "emitted HTML declares the view's display modes",
-    !!content?.text?.includes("__mountlyMcpAvailableDisplayModes__"),
+    "resource declares the view's display modes",
+    JSON.stringify(content?._meta?.ui?.availableDisplayModes) === '["inline","fullscreen"]',
   );
   // Whether the bundle survives a spec CSP is proved by the browser e2e, not by
   // grepping: `new Function` inside a lazy initializer is fine, at module scope is not.

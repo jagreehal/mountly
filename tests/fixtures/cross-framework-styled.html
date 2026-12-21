@@ -34,6 +34,7 @@
       import { createWidget as createReactWidget } from "/packages/adapters/mountly-react/dist/index.js";
       import { createWidget as createVueWidget } from "/packages/adapters/mountly-vue/dist/index.js";
       import { createWidget as createSvelteWidget } from "/packages/adapters/mountly-svelte/dist/index.js";
+      import { mount, unmount } from "/tests/fixtures/svelte-runtime-stub.js";
 
       const subs = new Set();
       const state = { react: 0, vue: 0, svelte: 0 };
@@ -81,30 +82,24 @@
         },
       };
 
-      class SvelteCounter {
-        constructor({ target }) {
-          this.el = document.createElement("section");
-          this.el.className = "sv-card";
-          this.p = document.createElement("p");
-          this.btn = document.createElement("button");
-          this.btn.textContent = "+ Svelte";
-          this.btn.onclick = () => {
-            state.svelte += 1;
-            emit();
-            this.render();
-          };
-          this.el.append(this.p, this.btn);
-          target.appendChild(this.el);
-          this.stop = on(() => this.render());
-          this.render();
-        }
-        render() {
-          this.p.textContent = `svelte=${state.svelte} | react=${state.react} | vue=${state.vue}`;
-        }
-        $destroy() {
-          this.stop?.();
-          this.el.remove();
-        }
+      function SvelteCounter(target) {
+        const el = document.createElement("section");
+        el.className = "sv-card";
+        const p = document.createElement("p");
+        const btn = document.createElement("button");
+        btn.textContent = "+ Svelte";
+        const render = () => {
+          p.textContent = `svelte=${state.svelte} | react=${state.react} | vue=${state.vue}`;
+        };
+        btn.onclick = () => {
+          state.svelte += 1;
+          emit();
+          render();
+        };
+        el.append(p, btn);
+        target.appendChild(el);
+        on(render);
+        render();
       }
 
       const reactW = createReactWidget(ReactCounter, {
@@ -116,6 +111,8 @@
         styles: ".vue-card{color:rgb(60,140,220)}",
       });
       const svelteW = createSvelteWidget(SvelteCounter, {
+        mount,
+        unmount,
         shadow: false,
         styles: ".sv-card{color:rgb(50,160,100)}",
       });

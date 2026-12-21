@@ -4,7 +4,7 @@
  * This is the security boundary: it decides what a third-party view may
  * execute and which origins it may reach. It runs on an origin distinct from
  * the host, receives the view's HTML over postMessage, injects the CSP the
- * sidecar declared, and relays messages in both directions.
+ * View declared, and relays messages in both directions.
  *
  * Topology:
  *

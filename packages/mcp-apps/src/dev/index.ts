@@ -3,13 +3,13 @@
  * real host and restarting it on every change.
  *
  * It is a genuine host, not a preview shim: two origins as the spec requires
- * (§8.4), a sandbox proxy that injects the sidecar's CSP and permissions, the
+ * (§8.4), a sandbox proxy that injects the declared CSP and permissions, the
  * full `ui/initialize` handshake, and tool-input/tool-result delivery. A View
  * that works here works in Claude, and one that reaches for `eval` fails here
  * for the same reason it would fail there.
  *
  * ```ts
- * const host = await startDevHost({ htmlPath: "dist/view.html", fixtures });
+ * const host = await startDevHost({ artifact, fixtures });
  * console.log(host.hostUrl);
  * ```
  */
@@ -17,12 +17,13 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { fileURLToPath } from "node:url";
-import type { McpResourceDeclaration } from "../types.js";
+import type { McpUiResourceMeta } from "@modelcontextprotocol/ext-apps";
+import type { McpAppArtifact } from "../artifact/declaration.js";
 import { escapeInlineScript, serializeInlineScriptValue } from "../html.js";
 
 export interface DevHostOptions {
-  /** Built View HTML. Its `.meta.json` sidecar is read alongside. */
-  htmlPath: string;
+  /** The built View; its HTML is re-read on every request, so rebuilds show up. */
+  artifact: McpAppArtifact;
   /**
    * Named samples, each becoming a button in the host chrome.
    *
@@ -40,7 +41,7 @@ export interface DevHostOptions {
   callTool?: (name: string, args: unknown) => Promise<unknown>;
   /** Arguments delivered as `ui/notifications/tool-input`. */
   toolInput?: Record<string, unknown>;
-  /** Shown in the host chrome. Defaults to the sidecar's resource name. */
+  /** Shown in the host chrome. Defaults to the View's resource name. */
   toolName?: string;
   /** Defaults to 5179, incrementing until a free port is found. */
   hostPort?: number;
@@ -142,7 +143,7 @@ function listenOnFreePort(server: Server, port: number): Promise<number> {
 }
 
 export async function startDevHost(options: DevHostOptions): Promise<DevHost> {
-  const { htmlPath, toolInput = {}, callTool } = options;
+  const { artifact, toolInput = {}, callTool } = options;
   // With a server and no samples, the host calls the tool once with no arguments, so the View renders.
   const fixtures =
     options.fixtures && Object.keys(options.fixtures).length > 0
@@ -151,9 +152,7 @@ export async function startDevHost(options: DevHostOptions): Promise<DevHost> {
         ? { "no arguments": {} }
         : {};
 
-  const metaPath = `${htmlPath}.meta.json`;
-  const initialMeta = JSON.parse(await readFile(metaPath, "utf8")) as McpResourceDeclaration;
-  const toolName = options.toolName ?? initialMeta.name;
+  const toolName = options.toolName ?? artifact.name;
   const [hostRuntime, sandboxRuntime] = await Promise.all([
     loadRuntime("host-entry"),
     loadRuntime("sandbox-entry"),
@@ -207,9 +206,9 @@ export async function startDevHost(options: DevHostOptions): Promise<DevHost> {
       if (path === "/host.js") return send(200, "text/javascript; charset=utf-8", hostRuntime);
       if (path === "/version") return send(200, "application/json", String(version));
       if (path === "/view.html")
-        return send(200, "text/plain; charset=utf-8", await readFile(htmlPath, "utf8"));
-      if (path === "/view.meta.json")
-        return send(200, "application/json", await readFile(metaPath, "utf8"));
+        return send(200, "text/plain; charset=utf-8", await readFile(artifact.htmlPath, "utf8"));
+      if (path === "/view.declaration.json")
+        return send(200, "application/json", JSON.stringify(artifact.declaration));
       send(404, "text/plain", "not found");
     } catch (error) {
       // A rebuild in flight can briefly leave the file missing; say so rather
@@ -232,8 +231,9 @@ export async function startDevHost(options: DevHostOptions): Promise<DevHost> {
       sandboxOrigin,
       fixtures,
       toolInput,
-      uri: initialMeta.uri,
+      uri: artifact.uri,
       hasServer: callTool !== undefined,
+      resourceUi: artifact.declaration._meta.ui,
     });
   }
 
@@ -259,10 +259,11 @@ interface HostPageOptions {
   toolInput: Record<string, unknown>;
   uri: string;
   hasServer: boolean;
+  resourceUi: McpUiResourceMeta;
 }
 
 function devHostHtml(options: HostPageOptions): string {
-  const { toolName, sandboxOrigin, fixtures, toolInput, uri, hasServer } = options;
+  const { toolName, sandboxOrigin, fixtures, toolInput, uri, hasServer, resourceUi } = options;
   const buttons = Object.keys(fixtures)
     .map(
       (name, index) =>
@@ -473,6 +474,17 @@ function devHostHtml(options: HostPageOptions): string {
     border: 0;
     background: #fff;
   }
+  .artifact[data-display-mode="fullscreen"] {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    margin: 0;
+    border-radius: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  /* Beats the inline height that sizechange sets. */
+  .artifact[data-display-mode="fullscreen"] iframe { flex: 1; height: auto !important; }
   .composer {
     border-top: 1px solid var(--border);
     background: color-mix(in srgb, var(--composer) 94%, transparent);
@@ -611,8 +623,8 @@ function devHostHtml(options: HostPageOptions): string {
       <div class="body">
         <div class="bubble">
           <p>Here’s the interactive result from that tool.</p>
-          <div class="artifact">
-            <div class="artifact-bar"><span class="dot" aria-hidden="true"></span> MCP App · inline</div>
+          <div class="artifact" data-display-mode="inline">
+            <div class="artifact-bar"><span class="dot" aria-hidden="true"></span> MCP App · <span id="display-mode">inline</span></div>
             <iframe id="sandbox" sandbox="allow-scripts allow-same-origin" title="mountly-mcp sandbox proxy"></iframe>
           </div>
         </div>
@@ -651,6 +663,7 @@ globalThis.__mountlyMcpDevHost__ = ${serializeInlineScriptValue({
     toolInput,
     uri,
     hasServer,
+    resourceUi,
     sandboxPath: "/sandbox-proxy.html",
   })};
 const HAS_SERVER = ${hasServer ? "true" : "false"};
@@ -691,7 +704,7 @@ function sandboxProxyShell(hostOrigin: string, runtime: string): string {
  * origin distinct from the host page.
  *
  * Exported because this is the security boundary — it builds the CSP from the
- * sidecar and decides what the view may execute and reach. Anything standing
+ * View's declaration and decides what the view may execute and reach. Anything standing
  * up a host, including the example harnesses in this repo, should serve this
  * rather than keep a copy that drifts from it.
  */

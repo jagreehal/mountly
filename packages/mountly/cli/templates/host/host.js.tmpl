@@ -6,8 +6,8 @@ import { bootstrapMountly } from "{{mountlyRuntimeUrl}}";
 
 await bootstrapMountly("./manifest.json");
 
-// Bare specifiers (mountly-contracts, etc.) resolve now that the map is installed.
+// Bare specifiers (mountly/contracts, etc.) resolve now that the map is installed.
 // Example: subscribe to the cross-team platform bus.
-// import { createPlatformBus } from "mountly-contracts";
-// const bus = createPlatformBus();
+// import { createTypedPlatformBus } from "mountly/contracts";
+// const bus = createTypedPlatformBus();
 // bus.on("payment:selected", (payload) => console.log(payload));

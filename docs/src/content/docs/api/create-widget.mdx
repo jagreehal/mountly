@@ -47,14 +47,12 @@ If a fetch fails (404, network error), mount still succeeds. The widget renders 
 
 #### `mountly-svelte`
 
-Required when the component is Svelte 5:
+Optional. Without them the adapter imports `"svelte"` on first mount and owns prop updates. Pass them to keep the first mount synchronous; `update()` then reaches only the component's exports, not its `$props()`:
 
-| Field     | Type                                      | Notes                           |
-| --------- | ----------------------------------------- | ------------------------------- |
-| `mount`   | `<P>(C, opts) => Record<string, unknown>` | Pass `mount` from `"svelte"`.   |
-| `unmount` | `(handle) => void \| Promise<void>`       | Pass `unmount` from `"svelte"`. |
-
-Svelte 4 components need neither. The adapter detects the legacy class and uses `new Component({ target, props })`.
+| Field     | Type                               | Notes                           |
+| --------- | ---------------------------------- | ------------------------------- |
+| `mount`   | `typeof mount` (from `"svelte"`)   | Pass `mount` from `"svelte"`.   |
+| `unmount` | `typeof unmount` (from `"svelte"`) | Pass `unmount` from `"svelte"`. |
 
 ## Returned `WidgetModule`
 
@@ -62,7 +60,7 @@ Svelte 4 components need neither. The adapter detects the legacy class and uses 
 interface WidgetModule {
   mount(container: HTMLElement, props: Record<string, unknown>): void;
   unmount(container: HTMLElement): void;
-  // React adapter also exposes:
+  // The React, Vue and Svelte adapters also expose:
   // update?(container, props): void;
 }
 ```
@@ -99,31 +97,21 @@ export default createWidget(SignupCard);
 
 One Vue app per container. Two widget mounts = two Vue apps; providers don't cross.
 
-## Svelte 4 example
+## Svelte example
 
 ```ts
 import { createWidget } from "mountly-svelte";
-import SignupCard from "./SignupCard.svelte"; // Svelte 4 class component
+import SignupCard from "./SignupCard.svelte";
 
 export default createWidget(SignupCard);
 ```
 
-## Svelte 5 example
+The adapter loads `mount` / `unmount` from `"svelte"` on first mount. `update()` patches a tracked props object, so the component keeps its state and every prop updates. Passing your own `mount` / `unmount` skips that import and keeps the first mount synchronous, but `update()` then reaches only the component's exports.
 
-```ts
-import { createWidget } from "mountly-svelte";
-import { mount, unmount } from "svelte";
-import SignupCard from "./SignupCard.svelte"; // Svelte 5 functional component
-
-export default createWidget(SignupCard, { mount, unmount });
-```
-
-The adapter auto-loads `mount` / `unmount` from `"svelte"` if you don't supply them, but passing them avoids a deferred dynamic import on first mount.
-
-If you forget `mount` / `unmount` on a v5 component, you'll see:
+If `svelte` cannot be resolved, the first mount rejects with:
 
 ```
-[mountly-svelte] Svelte 5 component detected but `mount`/`unmount` options were not provided.
+[mountly-svelte] Could not import `svelte` runtime. In plain HTML, map `svelte` in your import map; in bundled apps, ensure `svelte` is installed and resolvable.
 ```
 
 ## Styling

@@ -1,7 +1,6 @@
-//#region \0rolldown/runtime.js
-var __commonJSMin = (cb, mod) => () => (mod || (cb((mod = { exports: {} }).exports, mod), cb = null), mod.exports);
-//#endregion
-//#region node_modules/.pnpm/react@19.2.8/node_modules/react/cjs/react.production.js
+// \0rolldown/runtime.js
+var __commonJSMin = (cb, mod) => () => (mod || (cb((mod = { exports: {} }).exports, mod, mod.exports), cb = null), mod.exports);
+// node_modules/.pnpm/react@19.3.1/node_modules/react/cjs/react.production.js
 /**
 * @license React
 * react.production.js
@@ -24,6 +23,7 @@ var require_react_production = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var REACT_MEMO_TYPE = Symbol.for("react.memo");
 	var REACT_LAZY_TYPE = Symbol.for("react.lazy");
 	var REACT_ACTIVITY_TYPE = Symbol.for("react.activity");
+	var REACT_VIEW_TRANSITION_TYPE = Symbol.for("react.view_transition");
 	var MAYBE_ITERATOR_SYMBOL = Symbol.iterator;
 	function getIteratorFn(maybeIterable) {
 		if (null === maybeIterable || "object" !== typeof maybeIterable) return null;
@@ -162,14 +162,13 @@ var require_react_production = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	function lazyInitializer(payload) {
 		if (-1 === payload._status) {
-			var ctor = payload._result;
-			ctor = ctor();
-			ctor.then(function(moduleObject) {
-				if (0 === payload._status || -1 === payload._status) payload._status = 1, payload._result = moduleObject;
+			var thenable = (0, payload._result)();
+			thenable.then(function(moduleObject) {
+				if (0 === payload._status || -1 === payload._status) payload._status = 1, payload._result = moduleObject, void 0 === thenable.status && (thenable.status = "fulfilled", thenable.value = moduleObject);
 			}, function(error) {
-				if (0 === payload._status || -1 === payload._status) payload._status = 2, payload._result = error;
+				if (0 === payload._status || -1 === payload._status) payload._status = 2, payload._result = error, void 0 === thenable.status && (thenable.status = "rejected", thenable.reason = error);
 			});
-			-1 === payload._status && (payload._status = 0, payload._result = ctor);
+			-1 === payload._status && (payload._status = 0, payload._result = thenable);
 		}
 		if (1 === payload._status) return payload._result.default;
 		throw payload._result;
@@ -189,6 +188,27 @@ var require_react_production = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 		console.error(error);
 	};
+	function startTransition(scope) {
+		var prevTransition = ReactSharedInternals.T, currentTransition = {};
+		currentTransition.types = null !== prevTransition ? prevTransition.types : null;
+		ReactSharedInternals.T = currentTransition;
+		try {
+			var returnValue = scope(), onStartTransitionFinish = ReactSharedInternals.S;
+			null !== onStartTransitionFinish && onStartTransitionFinish(currentTransition, returnValue);
+			"object" === typeof returnValue && null !== returnValue && "function" === typeof returnValue.then && returnValue.then(noop, reportGlobalError);
+		} catch (error) {
+			reportGlobalError(error);
+		} finally {
+			null !== prevTransition && null !== currentTransition.types && (prevTransition.types = currentTransition.types), ReactSharedInternals.T = prevTransition;
+		}
+	}
+	function addTransitionType(type) {
+		var transition = ReactSharedInternals.T;
+		if (null !== transition) {
+			var transitionTypes = transition.types;
+			null === transitionTypes ? transition.types = [type] : -1 === transitionTypes.indexOf(type) && transitionTypes.push(type);
+		} else startTransition(addTransitionType.bind(null, type));
+	}
 	var Children = {
 		map: mapChildren,
 		forEach: function(children, forEachFunc, forEachContext) {
@@ -221,6 +241,7 @@ var require_react_production = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.PureComponent = PureComponent;
 	exports.StrictMode = REACT_STRICT_MODE_TYPE;
 	exports.Suspense = REACT_SUSPENSE_TYPE;
+	exports.ViewTransition = REACT_VIEW_TRANSITION_TYPE;
 	exports.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE = ReactSharedInternals;
 	exports.__COMPILER_RUNTIME = {
 		__proto__: null,
@@ -228,6 +249,7 @@ var require_react_production = /* @__PURE__ */ __commonJSMin(((exports) => {
 			return ReactSharedInternals.H.useMemoCache(size);
 		}
 	};
+	exports.addTransitionType = addTransitionType;
 	exports.cache = function(fn) {
 		return function() {
 			return fn.apply(null, arguments);
@@ -303,19 +325,7 @@ var require_react_production = /* @__PURE__ */ __commonJSMin(((exports) => {
 			compare: void 0 === compare ? null : compare
 		};
 	};
-	exports.startTransition = function(scope) {
-		var prevTransition = ReactSharedInternals.T, currentTransition = {};
-		ReactSharedInternals.T = currentTransition;
-		try {
-			var returnValue = scope(), onStartTransitionFinish = ReactSharedInternals.S;
-			null !== onStartTransitionFinish && onStartTransitionFinish(currentTransition, returnValue);
-			"object" === typeof returnValue && null !== returnValue && "function" === typeof returnValue.then && returnValue.then(noop, reportGlobalError);
-		} catch (error) {
-			reportGlobalError(error);
-		} finally {
-			null !== prevTransition && null !== currentTransition.types && (prevTransition.types = currentTransition.types), ReactSharedInternals.T = prevTransition;
-		}
-	};
+	exports.startTransition = startTransition;
 	exports.unstable_useCacheRefresh = function() {
 		return ReactSharedInternals.H.useCacheRefresh();
 	};
@@ -374,10 +384,9 @@ var require_react_production = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.useTransition = function() {
 		return ReactSharedInternals.H.useTransition();
 	};
-	exports.version = "19.2.8";
+	exports.version = "19.3.1";
 }));
-//#endregion
-//#region node_modules/.pnpm/react@19.2.8/node_modules/react/cjs/react.development.js
+// node_modules/.pnpm/react@19.3.1/node_modules/react/cjs/react.development.js
 /**
 * @license React
 * react.development.js
@@ -447,6 +456,7 @@ var require_react_development = /* @__PURE__ */ __commonJSMin(((exports, module)
 				case REACT_SUSPENSE_TYPE: return "Suspense";
 				case REACT_SUSPENSE_LIST_TYPE: return "SuspenseList";
 				case REACT_ACTIVITY_TYPE: return "Activity";
+				case REACT_VIEW_TRANSITION_TYPE: return "ViewTransition";
 			}
 			if ("object" === typeof type) switch ("number" === typeof type.tag && console.error("Received an unexpected object in getComponentNameFromType(). This is likely a bug in React. Please file an issue."), type.$$typeof) {
 				case REACT_PORTAL_TYPE: return "Portal";
@@ -638,8 +648,11 @@ var require_react_development = /* @__PURE__ */ __commonJSMin(((exports, module)
 		}
 		function lazyInitializer(payload) {
 			if (-1 === payload._status) {
-				var ioInfo = payload._ioInfo;
-				null != ioInfo && (ioInfo.start = ioInfo.end = performance.now());
+				var resolveDebugValue = null, rejectDebugValue = null, ioInfo = payload._ioInfo;
+				null != ioInfo && (ioInfo.start = ioInfo.end = performance.now(), ioInfo.value = new Promise(function(resolve, reject) {
+					resolveDebugValue = resolve;
+					rejectDebugValue = reject;
+				}));
 				ioInfo = payload._result;
 				var thenable = ioInfo();
 				thenable.then(function(moduleObject) {
@@ -647,7 +660,13 @@ var require_react_development = /* @__PURE__ */ __commonJSMin(((exports, module)
 						payload._status = 1;
 						payload._result = moduleObject;
 						var _ioInfo = payload._ioInfo;
-						null != _ioInfo && (_ioInfo.end = performance.now());
+						if (null != _ioInfo) {
+							_ioInfo.end = performance.now();
+							var debugValue = null == moduleObject ? void 0 : moduleObject.default;
+							resolveDebugValue(debugValue);
+							_ioInfo.value.status = "fulfilled";
+							_ioInfo.value.value = debugValue;
+						}
 						void 0 === thenable.status && (thenable.status = "fulfilled", thenable.value = moduleObject);
 					}
 				}, function(error) {
@@ -655,13 +674,12 @@ var require_react_development = /* @__PURE__ */ __commonJSMin(((exports, module)
 						payload._status = 2;
 						payload._result = error;
 						var _ioInfo2 = payload._ioInfo;
-						null != _ioInfo2 && (_ioInfo2.end = performance.now());
+						null != _ioInfo2 && (_ioInfo2.end = performance.now(), _ioInfo2.value.then(noop, noop), rejectDebugValue(error), _ioInfo2.value.status = "rejected", _ioInfo2.value.reason = error);
 						void 0 === thenable.status && (thenable.status = "rejected", thenable.reason = error);
 					}
 				});
 				ioInfo = payload._ioInfo;
 				if (null != ioInfo) {
-					ioInfo.value = thenable;
 					var displayName = thenable.displayName;
 					"string" === typeof displayName && (ioInfo.name = displayName);
 				}
@@ -677,6 +695,28 @@ var require_react_development = /* @__PURE__ */ __commonJSMin(((exports, module)
 		}
 		function releaseAsyncTransition() {
 			ReactSharedInternals.asyncTransitions--;
+		}
+		function startTransition(scope) {
+			var prevTransition = ReactSharedInternals.T, currentTransition = {};
+			currentTransition.types = null !== prevTransition ? prevTransition.types : null;
+			currentTransition._updatedFibers = /* @__PURE__ */ new Set();
+			ReactSharedInternals.T = currentTransition;
+			try {
+				var returnValue = scope(), onStartTransitionFinish = ReactSharedInternals.S;
+				null !== onStartTransitionFinish && onStartTransitionFinish(currentTransition, returnValue);
+				"object" === typeof returnValue && null !== returnValue && "function" === typeof returnValue.then && (ReactSharedInternals.asyncTransitions++, returnValue.then(releaseAsyncTransition, releaseAsyncTransition), returnValue.then(noop, reportGlobalError));
+			} catch (error) {
+				reportGlobalError(error);
+			} finally {
+				null === prevTransition && currentTransition._updatedFibers && (scope = currentTransition._updatedFibers.size, currentTransition._updatedFibers.clear(), 10 < scope && console.warn("Detected a large number of updates inside startTransition. If this is due to a subscription please re-write it to use React provided hooks. Otherwise concurrent mode guarantees are off the table.")), null !== prevTransition && null !== currentTransition.types && (null !== prevTransition.types && prevTransition.types !== currentTransition.types && console.error("We expected inner Transitions to have transferred the outer types set and that you cannot add to the outer Transition while inside the inner.This is a bug in React."), prevTransition.types = currentTransition.types), ReactSharedInternals.T = prevTransition;
+			}
+		}
+		function addTransitionType(type) {
+			var transition = ReactSharedInternals.T;
+			if (null !== transition) {
+				var transitionTypes = transition.types;
+				null === transitionTypes ? transition.types = [type] : -1 === transitionTypes.indexOf(type) && transitionTypes.push(type);
+			} else 0 === ReactSharedInternals.asyncTransitions && console.error("addTransitionType can only be called inside a `startTransition()` callback. It must be associated with a specific Transition."), startTransition(addTransitionType.bind(null, type));
 		}
 		function enqueueTask(task) {
 			if (null === enqueueTaskImpl) try {
@@ -742,7 +782,7 @@ var require_react_development = /* @__PURE__ */ __commonJSMin(((exports, module)
 			}
 		}
 		"undefined" !== typeof __REACT_DEVTOOLS_GLOBAL_HOOK__ && "function" === typeof __REACT_DEVTOOLS_GLOBAL_HOOK__.registerInternalModuleStart && __REACT_DEVTOOLS_GLOBAL_HOOK__.registerInternalModuleStart(Error());
-		var REACT_ELEMENT_TYPE = Symbol.for("react.transitional.element"), REACT_PORTAL_TYPE = Symbol.for("react.portal"), REACT_FRAGMENT_TYPE = Symbol.for("react.fragment"), REACT_STRICT_MODE_TYPE = Symbol.for("react.strict_mode"), REACT_PROFILER_TYPE = Symbol.for("react.profiler"), REACT_CONSUMER_TYPE = Symbol.for("react.consumer"), REACT_CONTEXT_TYPE = Symbol.for("react.context"), REACT_FORWARD_REF_TYPE = Symbol.for("react.forward_ref"), REACT_SUSPENSE_TYPE = Symbol.for("react.suspense"), REACT_SUSPENSE_LIST_TYPE = Symbol.for("react.suspense_list"), REACT_MEMO_TYPE = Symbol.for("react.memo"), REACT_LAZY_TYPE = Symbol.for("react.lazy"), REACT_ACTIVITY_TYPE = Symbol.for("react.activity"), MAYBE_ITERATOR_SYMBOL = Symbol.iterator, didWarnStateUpdateForUnmountedComponent = {}, ReactNoopUpdateQueue = {
+		var REACT_ELEMENT_TYPE = Symbol.for("react.transitional.element"), REACT_PORTAL_TYPE = Symbol.for("react.portal"), REACT_FRAGMENT_TYPE = Symbol.for("react.fragment"), REACT_STRICT_MODE_TYPE = Symbol.for("react.strict_mode"), REACT_PROFILER_TYPE = Symbol.for("react.profiler"), REACT_CONSUMER_TYPE = Symbol.for("react.consumer"), REACT_CONTEXT_TYPE = Symbol.for("react.context"), REACT_FORWARD_REF_TYPE = Symbol.for("react.forward_ref"), REACT_SUSPENSE_TYPE = Symbol.for("react.suspense"), REACT_SUSPENSE_LIST_TYPE = Symbol.for("react.suspense_list"), REACT_MEMO_TYPE = Symbol.for("react.memo"), REACT_LAZY_TYPE = Symbol.for("react.lazy"), REACT_ACTIVITY_TYPE = Symbol.for("react.activity"), REACT_VIEW_TRANSITION_TYPE = Symbol.for("react.view_transition"), MAYBE_ITERATOR_SYMBOL = Symbol.iterator, didWarnStateUpdateForUnmountedComponent = {}, ReactNoopUpdateQueue = {
 			isMounted: function() {
 				return !1;
 			},
@@ -855,6 +895,7 @@ var require_react_development = /* @__PURE__ */ __commonJSMin(((exports, module)
 		exports.PureComponent = PureComponent;
 		exports.StrictMode = REACT_STRICT_MODE_TYPE;
 		exports.Suspense = REACT_SUSPENSE_TYPE;
+		exports.ViewTransition = REACT_VIEW_TRANSITION_TYPE;
 		exports.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE = ReactSharedInternals;
 		exports.__COMPILER_RUNTIME = deprecatedAPIs;
 		exports.act = function(callback) {
@@ -909,6 +950,7 @@ var require_react_development = /* @__PURE__ */ __commonJSMin(((exports, module)
 				})) : resolve(returnValue$jscomp$0);
 			} };
 		};
+		exports.addTransitionType = addTransitionType;
 		exports.cache = function(fn) {
 			return function() {
 				return fn.apply(null, arguments);
@@ -968,6 +1010,7 @@ var require_react_development = /* @__PURE__ */ __commonJSMin(((exports, module)
 		};
 		exports.createElement = function(type, config, children) {
 			for (var i = 2; i < arguments.length; i++) validateChildKeys(arguments[i]);
+			var propName;
 			i = {};
 			var key = null;
 			if (null != config) for (propName in didWarnAboutOldJSXRuntime || !("__self" in config) || "key" in config || (didWarnAboutOldJSXRuntime = !0, console.warn("Your app (or one of its dependencies) is using an outdated JSX transform. Update to the modern JSX transform for faster performance: https://react.dev/link/new-jsx-transform")), hasValidKey(config) && (checkKeyStringCoercion(config.key), key = "" + config.key), config) hasOwnProperty.call(config, propName) && "key" !== propName && "__self" !== propName && "__source" !== propName && (i[propName] = config[propName]);
@@ -980,8 +1023,8 @@ var require_react_development = /* @__PURE__ */ __commonJSMin(((exports, module)
 			}
 			if (type && type.defaultProps) for (propName in childrenLength = type.defaultProps, childrenLength) void 0 === i[propName] && (i[propName] = childrenLength[propName]);
 			key && defineKeyPropWarningGetter(i, "function" === typeof type ? type.displayName || type.name || "Unknown" : type);
-			var propName = 1e4 > ReactSharedInternals.recentlyCreatedOwnerStacks++;
-			return ReactElement(type, key, i, getOwner(), propName ? Error("react-stack-top-frame") : unknownOwnerDebugStack, propName ? createTask(getTaskName(type)) : unknownOwnerDebugTask);
+			(propName = 1e4 > ReactSharedInternals.recentlyCreatedOwnerStacks++) ? (childArray = Error.stackTraceLimit, Error.stackTraceLimit = 10, childrenLength = Error("react-stack-top-frame"), Error.stackTraceLimit = childArray) : childrenLength = unknownOwnerDebugStack;
+			return ReactElement(type, key, i, getOwner(), childrenLength, propName ? createTask(getTaskName(type)) : unknownOwnerDebugTask);
 		};
 		exports.createRef = function() {
 			var refObject = { current: null };
@@ -1052,20 +1095,7 @@ var require_react_development = /* @__PURE__ */ __commonJSMin(((exports, module)
 			});
 			return compare;
 		};
-		exports.startTransition = function(scope) {
-			var prevTransition = ReactSharedInternals.T, currentTransition = {};
-			currentTransition._updatedFibers = /* @__PURE__ */ new Set();
-			ReactSharedInternals.T = currentTransition;
-			try {
-				var returnValue = scope(), onStartTransitionFinish = ReactSharedInternals.S;
-				null !== onStartTransitionFinish && onStartTransitionFinish(currentTransition, returnValue);
-				"object" === typeof returnValue && null !== returnValue && "function" === typeof returnValue.then && (ReactSharedInternals.asyncTransitions++, returnValue.then(releaseAsyncTransition, releaseAsyncTransition), returnValue.then(noop, reportGlobalError));
-			} catch (error) {
-				reportGlobalError(error);
-			} finally {
-				null === prevTransition && currentTransition._updatedFibers && (scope = currentTransition._updatedFibers.size, currentTransition._updatedFibers.clear(), 10 < scope && console.warn("Detected a large number of updates inside startTransition. If this is due to a subscription please re-write it to use React provided hooks. Otherwise concurrent mode guarantees are off the table.")), null !== prevTransition && null !== currentTransition.types && (null !== prevTransition.types && prevTransition.types !== currentTransition.types && console.error("We expected inner Transitions to have transferred the outer types set and that you cannot add to the outer Transition while inside the inner.This is a bug in React."), prevTransition.types = currentTransition.types), ReactSharedInternals.T = prevTransition;
-			}
-		};
+		exports.startTransition = startTransition;
 		exports.unstable_useCacheRefresh = function() {
 			return resolveDispatcher().useCacheRefresh();
 		};
@@ -1131,22 +1161,20 @@ var require_react_development = /* @__PURE__ */ __commonJSMin(((exports, module)
 		exports.useTransition = function() {
 			return resolveDispatcher().useTransition();
 		};
-		exports.version = "19.2.8";
+		exports.version = "19.3.1";
 		"undefined" !== typeof __REACT_DEVTOOLS_GLOBAL_HOOK__ && "function" === typeof __REACT_DEVTOOLS_GLOBAL_HOOK__.registerInternalModuleStop && __REACT_DEVTOOLS_GLOBAL_HOOK__.registerInternalModuleStop(Error());
 	})();
 }));
-//#endregion
-//#region tests/fixtures/vite-widget/src/index.ts
+// tests/fixtures/vite-widget/src/index.ts
 var import_react = (/* @__PURE__ */ __commonJSMin(((exports, module) => {
 	if (process.env.NODE_ENV === "production") module.exports = require_react_production();
 	else module.exports = require_react_development();
 })))();
 var src_default = {
 	mount(container) {
-		(0, import_react.useState)(0);
+		import_react.useState(0);
 		container.textContent = "widget";
 	},
 	unmount() {}
 };
-//#endregion
 export { src_default as default };

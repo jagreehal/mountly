@@ -17,11 +17,11 @@ pnpm build
 
 Outputs:
 
-- `dist/index.js` — self-contained (Vue bundled)
-- `dist/peer.js` — peer build (host supplies Vue via import map)
+- `dist/index.js`: an ESM build that leaves `vue`, `mountly` and `mountly-vue` external. The host provides them through its import map or bundler.
+- `dist/index.d.ts`: type declarations.
 
 ## Publish to your CDN
 
-Upload `dist/peer.js` to your CDN and add it to your host manifest.
+Upload `dist/index.js` to your CDN and add it to your host manifest.
 
 See [mountly micro-frontends docs](https://github.com/jagreehal/mountly/blob/main/docs/micro-frontends.md).

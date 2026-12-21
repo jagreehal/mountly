@@ -153,7 +153,7 @@ npx mountly-mcp create my-app --framework react
 ```
 
 Add `mountlyMcpViews()` to your Vite config and `npx mountly-mcp build` emits
-the `ui://` resource plus its sidecar. Then develop it against a real host,
+the `ui://` resource plus the App manifest. Then develop it against a real host,
 with the sandbox proxy, CSP and full handshake, without installing one:
 
 ```bash
@@ -346,4 +346,4 @@ pnpm test
 
 ## License
 
-MIT
+Apache-2.0

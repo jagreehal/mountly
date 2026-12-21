@@ -3,72 +3,55 @@
 // createWidget. Library file has zero mountly references.
 import { createWidget } from "/packages/adapters/mountly-svelte/dist/index.js";
 import { Button, Card, Stack } from "/tests/fixtures/bridge-pure-svelte-lib.js";
+import { mount, unmount } from "/tests/fixtures/svelte-runtime-stub.js";
 
-class HeroSurface {
-  constructor({ target, props = {} }) {
-    const card = new Card({ target, props: { tone: "primary", title: "Hero" } });
-    const stack = new Stack({ target: card.body, props: { gap: 8 } });
-    const para = document.createElement("p");
-    para.className = "ui-muted";
-    para.textContent = props.headline ?? "";
-    stack.el.appendChild(para);
-    const cta = document.createElement("a");
-    cta.className = "ui-btn ui-btn-primary";
-    cta.href = props.ctaHref ?? "#";
-    cta.textContent = props.ctaLabel ?? "";
-    cta.setAttribute("data-testid", "hero-cta");
-    stack.el.appendChild(cta);
-    this.children = [card, stack];
-  }
-  $destroy() {
-    this.children.forEach((c) => c.$destroy());
-  }
+function HeroSurface(target, props = {}) {
+  const card = mount(Card, { target, props: { tone: "primary", title: "Hero" } });
+  const stack = mount(Stack, { target: card.body, props: { gap: 8 } });
+  const para = document.createElement("p");
+  para.className = "ui-muted";
+  para.textContent = props.headline ?? "";
+  stack.root.appendChild(para);
+  const cta = document.createElement("a");
+  cta.className = "ui-btn ui-btn-primary";
+  cta.href = props.ctaHref ?? "#";
+  cta.textContent = props.ctaLabel ?? "";
+  cta.setAttribute("data-testid", "hero-cta");
+  stack.root.appendChild(cta);
 }
 
-class PricingSurface {
-  constructor({ target, props = {} }) {
-    const card = new Card({ target, props: { tone: "primary", title: "Pricing" } });
-    const stack = new Stack({ target: card.body, props: { gap: 8 } });
-    const blurb = document.createElement("p");
-    blurb.className = "ui-muted";
-    blurb.textContent = props.blurb ?? "";
-    stack.el.appendChild(blurb);
-    const amount = document.createElement("p");
-    amount.className = "ui-amount";
-    amount.textContent = `$${props.price ?? 0}/mo`;
-    stack.el.appendChild(amount);
-    const button = new Button({
-      target: stack.el,
-      props: { variant: "primary", label: `Subscribe to ${props.plan ?? "Pro"}` },
-    });
-    this.children = [card, stack, button];
-  }
-  $destroy() {
-    this.children.forEach((c) => c.$destroy());
-  }
+function PricingSurface(target, props = {}) {
+  const card = mount(Card, { target, props: { tone: "primary", title: "Pricing" } });
+  const stack = mount(Stack, { target: card.body, props: { gap: 8 } });
+  const blurb = document.createElement("p");
+  blurb.className = "ui-muted";
+  blurb.textContent = props.blurb ?? "";
+  stack.root.appendChild(blurb);
+  const amount = document.createElement("p");
+  amount.className = "ui-amount";
+  amount.textContent = `$${props.price ?? 0}/mo`;
+  stack.root.appendChild(amount);
+  mount(Button, {
+    target: stack.root,
+    props: { variant: "primary", label: `Subscribe to ${props.plan ?? "Pro"}` },
+  });
 }
 
-class EmailCaptureSurface {
-  constructor({ target, props = {} }) {
-    const card = new Card({ target, props: { tone: "neutral", title: "Newsletter" } });
-    const stack = new Stack({ target: card.body, props: { gap: 8 } });
-    const input = document.createElement("input");
-    input.type = "email";
-    input.placeholder = "you@example.com";
-    input.className = "ui-input";
-    stack.el.appendChild(input);
-    const button = new Button({
-      target: stack.el,
-      props: { variant: "default", label: props.buttonLabel ?? "Subscribe" },
-    });
-    this.children = [card, stack, button];
-  }
-  $destroy() {
-    this.children.forEach((c) => c.$destroy());
-  }
+function EmailCaptureSurface(target, props = {}) {
+  const card = mount(Card, { target, props: { tone: "neutral", title: "Newsletter" } });
+  const stack = mount(Stack, { target: card.body, props: { gap: 8 } });
+  const input = document.createElement("input");
+  input.type = "email";
+  input.placeholder = "you@example.com";
+  input.className = "ui-input";
+  stack.root.appendChild(input);
+  mount(Button, {
+    target: stack.root,
+    props: { variant: "default", label: props.buttonLabel ?? "Subscribe" },
+  });
 }
 
-const lightDom = { shadow: false };
+const lightDom = { mount, unmount, shadow: false };
 export const hero = createWidget(HeroSurface, lightDom);
 export const pricing = createWidget(PricingSurface, lightDom);
 export const newsletter = createWidget(EmailCaptureSurface, lightDom);

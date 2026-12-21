@@ -100,8 +100,8 @@ pnpm test:mcp:unit             # glob: tests/mcp-*.story.test.ts
 | `mcp-channel.story.test.ts`                                 | JSON-RPC channel        | Request/response correlation, notification dispatch, origin guard (rejects non-parent source), timeout, close rejects pending                                                              |
 | `mcp-host.story.test.ts`                                    | `createMcpHost` factory | `callTool` round-trip, subscription delivery + unsubscribe, `openLink` fire-and-forget, `requestDisplayMode` + `onDisplayModeChange`                                                       |
 | `mcp-bridge.story.test.ts`                                  | `runBridge` lifecycle   | Initialize handshake, mount on first tool-result, update on subsequent, async queue serialization, teardown, error boundaries (initialize-timeout, mount-throw, missing structuredContent) |
-| `mcp-build.story.test.ts`                                   | Build step              | `emitMeta` defaults, `emitHtml` self-contained + CDN modes, CSP origin merging, HTML attribute + `</script>` / `</style>` escaping, sidecar `.meta.json` shape                             |
-| `mcp-server.story.test.ts`                                  | `createMcpAppServer`    | Resource + tool registration via real `@modelcontextprotocol/sdk` `Server` + in-memory transport pair, URI/sidecar mismatch fails at boot                                                  |
+| `mcp-build.story.test.ts`                                   | Build step              | `emitMeta` defaults, `emitHtml` self-contained + CDN modes, CSP origin merging, HTML attribute + `</script>` / `</style>` escaping, resource declaration shape                             |
+| `mcp-server.story.test.ts`                                  | `createMcpAppServer`    | Resource + tool registration via real `@modelcontextprotocol/server` `McpServer` + in-memory transport pair, invalid declarations fail at boot                                             |
 | `mcp-react.story.test.ts` + `mcp-react-e2e.story.test.ts`   | React adapter           | `useMcpApp` context, `useMcpToolResult` subscribe + unsubscribe, `createMcpView` mounts React with `mcp` bridged into context, E2E React View through `runBridge`                          |
 | `mcp-vue.story.test.ts` + `mcp-vue-e2e.story.test.ts`       | Vue 3 adapter           | Same surface via composables + `provide`/`inject`                                                                                                                                          |
 | `mcp-svelte.story.test.ts` + `mcp-svelte-e2e.story.test.ts` | Svelte 5 adapter        | Same surface via `mount({ context })` interop and Svelte stores                                                                                                                            |
@@ -332,7 +332,7 @@ import('mountly-mcp/build').then(async ({ buildMcpResource }) => {
 "
 ```
 
-This emits `~/mcp-test/hello.html` + `~/mcp-test/hello.html.meta.json`. Point your `mountly-mcp/server` config at `hello.html`.
+This emits `~/mcp-test/hello.html`. Register the returned `artifact` with `mountly-mcp/server`, or record it with `writeMcpAppManifest` from `mountly-mcp/artifact`.
 
 ---
 
@@ -350,7 +350,7 @@ Should NOT start with `import` statements. If it does, the tsup config regressed
 
 ### "CSP error in Chromium devtools"
 
-The host enforces CSP based on `_meta.ui.csp` from the sidecar. If your View fetches from `https://api.example.com`, you must declare it:
+The host enforces CSP based on `_meta.ui.csp` from the View's declaration. If your View fetches from `https://api.example.com`, you must declare it:
 
 ```ts
 await buildMcpResource({
@@ -372,6 +372,8 @@ If `window.parent === window`, the host isn't sandboxing properly. That's likely
 ### "Vitest fails after upgrading React versions"
 
 Root `package.json` has a `pnpm.overrides` block forcing single React copies. If you upgrade React, also bump the override. Mismatched copies produce "Invalid hook call" errors.
+
+The `vite` override points every `vite` import in the workspace at `@voidzero-dev/vite-plus-core`, the Vite build `vite-plus` ships, so tests and builds run one Vite. It does not change what packages publish: `mountly-vite-plugin` still declares `vite` `^8.2.1` as a peer, and consumers install their own Vite.
 
 ### "Svelte tests throw `lifecycle_function_unavailable`"
 

@@ -2,3 +2,9 @@ declare module "*.css" {
   const css: string;
   export default css;
 }
+
+declare module "*.svelte" {
+  import type { Component } from "svelte";
+  const component: Component<{ message?: string }>;
+  export default component;
+}

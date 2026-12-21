@@ -1,4 +1,4 @@
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { createDemoServer } from "./demo-core.mjs";
 
 const { server, cleanup, built } = await createDemoServer();

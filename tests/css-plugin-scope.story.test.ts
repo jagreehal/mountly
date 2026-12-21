@@ -26,7 +26,7 @@ describe("mountlyCssAsText include option", () => {
     expect(() => load("/app/widget/styles.css")).toThrow("ENOENT");
   });
 
-  it("transforms ALL CSS when no include option is given (backward compat)", () => {
+  it("transforms ALL CSS when no include option is given", () => {
     const plugin = mountlyCssAsText();
     const load = getLoadHook(plugin);
     // Should attempt to read — will throw because file doesn't exist

@@ -89,7 +89,7 @@ export async function createDemoServer() {
       bridgeRuntimePath: getBridgeRuntimePath(),
       awaitToolResult: true,
       // Declared for real, not left empty: this is the only place the whole
-      // metadata path is exercised — build → sidecar → server → host → the CSP
+      // metadata path is exercised — build → declaration → server → host → the CSP
       // the sandbox proxy actually enforces on the view.
       displayModes: ["inline", "fullscreen"],
       prefersBorder: true,
@@ -116,20 +116,16 @@ export async function createDemoServer() {
     version: "0.0.1",
     // Views and tools are declared independently and linked by resource URI,
     // so a View can back several tools without being registered twice.
-    views: [
-      { uri: DEMO_URI, artifact: built.htmlPath },
-      { uri: DEMO_APP_ONLY_URI, artifact: builtAppOnly.htmlPath },
-    ],
+    views: [{ artifact: built.artifact }, { artifact: builtAppOnly.artifact }],
     tools: [
       {
         name: DEMO_TOOL,
         resourceUri: DEMO_URI,
         config: {
           description: "Quote a payment breakdown (annual or monthly) for the demo View",
-          // Zod raw shape — required by @modelcontextprotocol/sdk's McpServer.
-          inputSchema: {
+          inputSchema: z.object({
             plan: z.enum(["annual", "monthly"]),
-          },
+          }),
         },
         handler: async ({ plan }) => ({
           structuredContent: SAMPLE_PAYMENTS[plan] ?? SAMPLE_PAYMENTS.annual,

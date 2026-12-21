@@ -56,8 +56,8 @@ View build, bridge HTML, and registration. The wire protocol stays on
 ```bash
 # React (default). mountly + mountly-react come with mountly-mcp.
 npm install mountly-mcp react react-dom
-npm install @modelcontextprotocol/sdk   # if you import McpServer
-npm install -D vite @vitejs/plugin-react
+npm install @modelcontextprotocol/server   # MCP SDK v2, for the server
+npm install -D vite @vitejs/plugin-react @modelcontextprotocol/client   # client: dev --server, connectInProcess
 ```
 
 Floor: Node 20+, React 19, Vite 8. Check with

@@ -3,20 +3,20 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "pnpm exec vite",
-    "build:host": "pnpm exec vite build",
-    "preview": "pnpm exec vite preview"
+    "dev": "vp dev",
+    "build:host": "vp build",
+    "preview": "vp preview"
   },
   "dependencies": {
-    "react": "^19.2.8",
-    "react-dom": "^19.2.8"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@types/react": "^19.2.18",
-    "@types/react-dom": "^19.2.4",
-    "@vitejs/plugin-react": "^6.0.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
     "mountly-vite-plugin": "workspace:*",
-    "typescript": "^7.0.2",
-    "vite": "8.2.1"
+    "typescript": "^7.1.2",
+    "vite": "8.4.5"
   }
 }

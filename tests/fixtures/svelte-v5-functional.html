@@ -29,8 +29,7 @@
       // class), used together with a host-provided `mount` and `unmount` from
       // "svelte". We stub `mount`/`unmount` here so the test doesn't depend on
       // a Svelte compile step for the fixture itself — what we care about is
-      // that the adapter dispatches to the v5 path when the component isn't a
-      // legacy class.
+      // that the adapter uses the host-provided runtime.
       function HelloComponent(target, props) {
         const el = document.createElement("span");
         el.textContent = String(props?.msg ?? "");

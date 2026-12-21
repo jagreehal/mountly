@@ -3,7 +3,6 @@ import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { LATEST_PROTOCOL_VERSION } from "@modelcontextprotocol/ext-apps";
 import {
   MCP_APP_MANIFEST_VERSION,
-  McpAppConformanceError,
   object,
   parseMcpResourceDeclaration,
   type McpAppArtifact,
@@ -24,59 +23,6 @@ export {
   type McpAppManifestEntry,
   type McpAppSource,
 } from "./declaration.js";
-
-export async function readMcpAppArtifact(
-  htmlPath: string,
-  expectedUri?: string,
-): Promise<McpAppArtifact> {
-  const absoluteHtmlPath = resolve(htmlPath);
-  const metaPath = `${absoluteHtmlPath}.meta.json`;
-  const [html, raw] = await Promise.all([
-    readFile(absoluteHtmlPath, "utf8"),
-    readFile(metaPath, "utf8"),
-  ]);
-  if (!/^\s*<!doctype html>/i.test(html)) {
-    throw new McpAppConformanceError([
-      {
-        severity: "error",
-        code: "artifact/html5",
-        message: "View HTML must start with an HTML5 doctype",
-        source: absoluteHtmlPath,
-      },
-    ]);
-  }
-  let decoded: unknown;
-  try {
-    decoded = JSON.parse(raw);
-  } catch (error) {
-    throw new McpAppConformanceError([
-      {
-        severity: "error",
-        code: "artifact/meta-json",
-        message: `metadata is not valid JSON: ${error instanceof Error ? error.message : String(error)}`,
-        source: metaPath,
-      },
-    ]);
-  }
-  const declaration = parseMcpResourceDeclaration(decoded, metaPath);
-  if (expectedUri !== undefined && declaration.uri !== expectedUri) {
-    throw new McpAppConformanceError([
-      {
-        severity: "error",
-        code: "artifact/uri-mismatch",
-        message: `registration uri '${expectedUri}' does not match sidecar uri '${declaration.uri}'`,
-        source: metaPath,
-      },
-    ]);
-  }
-  return {
-    name: declaration.name,
-    uri: declaration.uri,
-    htmlPath: absoluteHtmlPath,
-    metaPath,
-    declaration,
-  };
-}
 
 function manifestPath(path: string, base: string): string {
   return isAbsolute(path) ? path : resolve(base, path);
@@ -104,7 +50,6 @@ export async function writeMcpAppManifest(
       name: artifact.name,
       uri: artifact.uri,
       html: relative(base, artifact.htmlPath),
-      meta: relative(base, artifact.metaPath),
       declaration: artifact.declaration,
     })),
   };
@@ -156,7 +101,6 @@ export async function readMcpAppManifest(path: string): Promise<{
       name: entry.name,
       uri: entry.uri,
       htmlPath: manifestPath(entry.html, base),
-      metaPath: manifestPath(entry.meta, base),
       declaration,
     });
   }

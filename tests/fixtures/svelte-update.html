@@ -18,33 +18,35 @@
           "mountly/triggers": "/packages/mountly/dist/triggers.js",
           "mountly/url": "/packages/mountly/dist/url-state.js",
           "mountly/data": "/packages/mountly/dist/data-source.js",
-          "mountly/bus": "/packages/mountly/dist/bus.js"
+          "mountly/bus": "/packages/mountly/dist/bus.js",
+          "svelte": "/tests/fixtures/svelte-runtime-stub.js",
+          "svelte/internal/client": "/tests/fixtures/svelte-runtime-stub.js"
         }
       }
     </script>
     <script type="module">
       import { createWidget } from "/packages/adapters/mountly-svelte/dist/index.js";
+      import { template_effect } from "svelte/internal/client";
 
-      class C {
-        constructor({ target, props }) {
-          const el = document.createElement("span");
-          el.textContent = String(props?.msg ?? "");
-          target.appendChild(el);
-          this.el = el;
-        }
-        $set(props) {
-          this.el.textContent = String(props?.msg ?? "");
-        }
-        $destroy() {
-          this.el?.remove();
-        }
+      // The shape `svelte/compiler` emits for `let { msg } = $props()`: no exports,
+      // and every read of a prop goes through `$$props` inside an effect.
+      function C($$anchor, $$props) {
+        const el = document.createElement("span");
+        template_effect(() => {
+          el.textContent = String($$props.msg ?? "");
+        });
+        $$anchor.appendChild(el);
+        return {};
       }
 
+      // No `mount`/`unmount`: the adapter imports "svelte" and owns prop updates.
       const w = createWidget(C, { shadow: true, styles: ".x{}" });
       const c = document.getElementById("c");
-      w.mount(c, { msg: "a" });
-      w.update?.(c, { msg: "b" });
-      window.__result = { text: c.shadowRoot?.textContent ?? "" };
+      await w.mount(c, { msg: "a" });
+      const before = c.shadowRoot.querySelector("span");
+      await w.update(c, { msg: "b" });
+      const after = c.shadowRoot.querySelector("span");
+      window.__result = { text: after?.textContent ?? "", sameNode: before === after };
     </script>
   </body>
 </html>

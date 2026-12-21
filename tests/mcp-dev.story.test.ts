@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { story } from "executable-stories-vitest";
 import { describe, expect, it } from "vite-plus/test";
+import type { McpAppArtifact } from "../packages/mcp-apps/src/artifact/index";
 import { buildMcpResource } from "../packages/mcp-apps/src/build/index";
 import {
   connectMcpServer,
@@ -11,20 +12,19 @@ import {
 } from "../packages/mcp-apps/src/dev/index";
 import { escapeInlineScript, serializeInlineScriptValue } from "../packages/mcp-apps/src/html";
 
-async function buildView(dir: string): Promise<string> {
+async function buildView(dir: string): Promise<McpAppArtifact> {
   writeFileSync(join(dir, "view.js"), "globalThis.__mountlyMcpView__ = {};", "utf8");
   writeFileSync(join(dir, "bridge.js"), "/* bridge runtime */", "utf8");
-  const output = join(dir, "view.html");
-  await buildMcpResource({
+  const { artifact } = await buildMcpResource({
     entry: join(dir, "view.js"),
     uri: "ui://dev-server/quote",
     name: "quote_payment",
-    output,
+    output: join(dir, "view.html"),
     csp: { connectDomains: ["https://api.example.com"] },
     permissions: { clipboardWrite: true },
     bridgeRuntimePath: join(dir, "bridge.js"),
   });
-  return output;
+  return artifact;
 }
 
 describe("mountly-mcp/dev", () => {
@@ -32,12 +32,12 @@ describe("mountly-mcp/dev", () => {
     story.init(task, { tags: ["mcp", "dev"] });
     const dir = mkdtempSync(join(tmpdir(), "mountly-mcp-dev-"));
 
-    story.given("a built ui:// resource and its sidecar");
-    const htmlPath = await buildView(dir);
+    story.given("a built ui:// resource and its declaration");
+    const artifact = await buildView(dir);
 
     story.when("the dev host starts");
     const host = await startDevHost({
-      htmlPath,
+      artifact,
       fixtures: { annual: { total: 99 }, monthly: { total: 12 } },
       hostPort: 5310,
     });
@@ -60,13 +60,13 @@ describe("mountly-mcp/dev", () => {
       const hostRuntime = await fetch(`${host.hostUrl}/host.js`).then((r) => r.text());
       expect(hostRuntime).toContain("AppBridge received");
 
-      story.then("the View and its sidecar are served for the page to fetch");
+      story.then("the View and its declaration are served for the page to fetch");
       const served = await fetch(`${host.hostUrl}/view.html`).then((r) => r.text());
       expect(served).toContain("__mountlyMcpView__");
-      const meta = await fetch(`${host.hostUrl}/view.meta.json`).then((r) => r.json());
+      const meta = await fetch(`${host.hostUrl}/view.declaration.json`).then((r) => r.json());
       expect(meta.uri).toBe("ui://dev-server/quote");
 
-      story.then("the sandbox proxy enforces the sidecar's CSP without unsafe-eval");
+      story.then("the sandbox proxy enforces the declared CSP without unsafe-eval");
       const proxy = await fetch(`${host.sandboxUrl}/sandbox-proxy.html`).then((r) => r.text());
       expect(proxy).toContain("ui/notifications/sandbox-proxy-ready");
       expect(proxy).toContain("default-src 'none'");
@@ -85,12 +85,12 @@ describe("mountly-mcp/dev", () => {
   it("routes tool calls to a connected server", async ({ task }) => {
     story.init(task, { tags: ["mcp", "dev"] });
     const dir = mkdtempSync(join(tmpdir(), "mountly-mcp-dev-"));
-    const htmlPath = await buildView(dir);
+    const artifact = await buildView(dir);
 
     story.given("a dev host wired to a real tool");
     const calls: Array<{ name: string; args: unknown }> = [];
     const host = await startDevHost({
-      htmlPath,
+      artifact,
       fixtures: { annual: { plan: "annual" } },
       hostPort: 5330,
       callTool: async (name, args) => {
@@ -117,7 +117,7 @@ describe("mountly-mcp/dev", () => {
 
       story.then("a throwing tool becomes an error result, not a dead dev server");
       const failing = await startDevHost({
-        htmlPath,
+        artifact,
         hostPort: 5334,
         callTool: async () => {
           throw new Error("upstream exploded");
@@ -139,11 +139,11 @@ describe("mountly-mcp/dev", () => {
   it("calls a connected tool with no arguments when there are no fixtures", async ({ task }) => {
     story.init(task, { tags: ["mcp", "dev", "dx"] });
     const dir = mkdtempSync(join(tmpdir(), "mountly-mcp-dev-"));
-    const htmlPath = await buildView(dir);
+    const artifact = await buildView(dir);
 
     story.given("a dev host wired to a server, with no fixtures file");
     const host = await startDevHost({
-      htmlPath,
+      artifact,
       hostPort: 5336,
       callTool: async () => ({ structuredContent: { total: 99 } }),
     });
@@ -218,13 +218,13 @@ describe("mountly-mcp/dev", () => {
   it("picks a free port instead of failing when one is taken", async ({ task }) => {
     story.init(task, { tags: ["mcp", "dev"] });
     const dir = mkdtempSync(join(tmpdir(), "mountly-mcp-dev-"));
-    const htmlPath = await buildView(dir);
+    const artifact = await buildView(dir);
 
     story.given("a dev host already holding the default port");
-    const first = await startDevHost({ htmlPath, hostPort: 5320 });
+    const first = await startDevHost({ artifact, hostPort: 5320 });
 
     story.when("a second one starts on the same port");
-    const second = await startDevHost({ htmlPath, hostPort: 5320 });
+    const second = await startDevHost({ artifact, hostPort: 5320 });
 
     try {
       story.then("it moves up rather than crashing");

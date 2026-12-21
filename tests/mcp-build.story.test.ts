@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { story } from "executable-stories-vitest";
@@ -13,7 +13,7 @@ function makeTempDir(): string {
 }
 
 describe("emitMeta", () => {
-  it("produces a sidecar declaration with required fields and defaults", ({ task }) => {
+  it("produces a resource declaration with required fields and defaults", ({ task }) => {
     story.init(task);
     story.given("a minimal emit input");
 
@@ -29,8 +29,7 @@ describe("emitMeta", () => {
       name: "weather_dashboard",
       mimeType: MCP_APPS_MIME,
       awaitToolResult: true,
-      displayModes: ["inline"],
-      _meta: { ui: {} },
+      _meta: { ui: { availableDisplayModes: ["inline"] } },
     });
   });
 
@@ -43,7 +42,7 @@ describe("emitMeta", () => {
       csp: { connectDomains: ["https://api.weather.com"] },
       awaitToolResult: false,
     });
-    expect(result.displayModes).toEqual(["inline", "fullscreen"]);
+    expect(result._meta.ui.availableDisplayModes).toEqual(["inline", "fullscreen"]);
     expect(result._meta.ui.csp).toEqual({ connectDomains: ["https://api.weather.com"] });
     expect(result.awaitToolResult).toBe(false);
   });
@@ -146,7 +145,7 @@ describe("emitHtml — cdn", () => {
 });
 
 describe("buildMcpResource", () => {
-  it("writes the HTML resource and sidecar metadata file", async ({ task }) => {
+  it("writes the HTML resource and returns its artifact", async ({ task }) => {
     story.init(task);
     const dir = makeTempDir();
     const entry = join(dir, "view.js");
@@ -165,20 +164,19 @@ describe("buildMcpResource", () => {
       bridgeRuntimePath: bridgeRuntime,
     });
 
-    story.then("html and .meta.json are written and result is returned");
+    story.then("only the html is written, and the artifact carries the declaration");
     const html = readFileSync(out, "utf8");
-    const meta = JSON.parse(readFileSync(`${out}.meta.json`, "utf8"));
+    expect(readdirSync(dir).sort()).toEqual(["bridge-runtime.js", "out.html", "view.js"]);
     expect(html).toContain("ui://weather-server/dashboard");
     expect(html).toContain("globalThis.__mountlyMcpView__");
     expect(html).toContain("/* bridge runtime */");
-    expect(meta.uri).toBe("ui://weather-server/dashboard");
+    expect(result.artifact.declaration.uri).toBe("ui://weather-server/dashboard");
     expect(result.htmlPath).toBe(out);
-    expect(result.metaPath).toBe(`${out}.meta.json`);
 
     rmSync(dir, { recursive: true });
   });
 
-  it("hands the view the same awaitToolResult/displayModes the sidecar declares", async ({
+  it("declares display modes on the resource and hands the view awaitToolResult", async ({
     task,
   }) => {
     story.init(task);
@@ -200,15 +198,13 @@ describe("buildMcpResource", () => {
       bridgeRuntimePath: bridgeRuntime,
     });
 
-    story.then(
-      "the emitted HTML sets the globals the bridge reads, so ui/initialize matches the sidecar",
-    );
+    story.then("hosts read the display modes from the resource's _meta.ui");
+    expect(result.declaration._meta.ui.availableDisplayModes).toEqual(["inline", "fullscreen"]);
+
+    story.then("the emitted HTML sets the global the bridge reads for awaitToolResult");
     const html = readFileSync(out, "utf8");
-    expect(html).toContain(
-      'globalThis.__mountlyMcpAvailableDisplayModes__=["inline","fullscreen"];',
-    );
+    expect(html).not.toContain("__mountlyMcpAvailableDisplayModes__");
     expect(html).toContain("globalThis.__mountlyMcpAwaitToolResult__=false;");
-    expect(result.declaration.displayModes).toEqual(["inline", "fullscreen"]);
 
     rmSync(dir, { recursive: true });
   });

@@ -8,9 +8,10 @@ description: >
 
 # Migrate an ext-apps View to Mountly
 
-Keep `@modelcontextprotocol/sdk` and `@modelcontextprotocol/ext-apps` as the
-protocol layer. Replace hand-rolled View lifecycle / singlefile HTML with a
-Mountly View build.
+Keep the MCP SDK v2 (`@modelcontextprotocol/server`, `@modelcontextprotocol/client`)
+and `@modelcontextprotocol/ext-apps` 2 as the protocol layer. A server still on
+MCP SDK v1 moves to v2 as part of the migration. Replace hand-rolled View
+lifecycle / singlefile HTML with a Mountly View build.
 
 ## Mapping
 

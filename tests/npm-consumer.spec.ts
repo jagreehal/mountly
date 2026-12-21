@@ -6,10 +6,16 @@ import { dirname, join } from "node:path";
 
 const REPO_ROOT = join(__dirname, "..");
 
+// Earlier tests in this worker run vite builds in-process, and vite sets
+// process.env.NODE_ENV = "production" for the whole process. Inherited, that
+// makes npm skip devDependencies, so the consumer would have no vite.
+const { NODE_ENV: _inheritedNodeEnv, ...CHILD_ENV } = process.env;
+
 function run(command: string, cwd: string): string {
   try {
     return execSync(command, {
       cwd,
+      env: CHILD_ENV,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -38,6 +44,7 @@ function packInto(pkgDir: string, tarballsDir: string): string {
 async function startVite(cwd: string, port: number): Promise<ChildProcessWithoutNullStreams> {
   const child = spawn("npm", ["run", "dev", "--", "--host", "127.0.0.1", "--port", String(port)], {
     cwd,
+    env: CHILD_ENV,
     stdio: ["ignore", "pipe", "pipe"],
   });
 
@@ -159,7 +166,7 @@ test("packed npm packages install into a clean Vite consumer and render all adap
         export default defineConfig({
           plugins: [svelte()],
           build: {
-            rollupOptions: {
+            rolldownOptions: {
               input: "index.html",
             },
           },

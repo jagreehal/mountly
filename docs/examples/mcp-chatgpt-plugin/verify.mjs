@@ -1,12 +1,18 @@
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { EXTENSION_ID, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 import {
   CLIENT_CAPABILITIES_META_KEY,
   CLIENT_INFO_META_KEY,
   PROTOCOL_VERSION_META_KEY,
 } from "@modelcontextprotocol/server";
-import { signWebhook } from "mountly-mcp/events";
+import {
+  Client,
+  InMemoryTransport,
+  StreamableHTTPClientTransport,
+} from "@modelcontextprotocol/client";
+import {
+  EventsClientExtension,
+  verifyWebhookRequest,
+} from "@modelcontextprotocol/client/ext/events";
 import createServer, { URI } from "./server.mjs";
 import { createEventsServer } from "./events-server.mjs";
 
@@ -14,7 +20,7 @@ const assert = (ok, message) => {
   if (!ok) throw new Error(message);
 };
 
-// 1. Plugin Extensions server (SDK v1): entrypoints + file viewer.
+// 1. Plugin Extensions server: entrypoints + file viewer.
 const server = await createServer();
 const client = new Client(
   { name: "verify", version: "0" },
@@ -45,16 +51,52 @@ const log = await client.callTool({
 assert(log.structuredContent?.kind === "log", "file entrypoint did not return a log view");
 await client.close();
 
-// 2. Events server (MCP 2.0): discover → subscribe (challenge) → emit (signed webhook).
+// 2. Events server (MCP 2.0): poll and push through EventsClientExtension, then a signed webhook.
 const SECRET = `whsec_${Buffer.alloc(32, 1).toString("base64")}`;
 const received = [];
-const receiver = async (_url, init) => {
-  const body = JSON.parse(init.body);
-  if (body.type === "verification") return Response.json({ challenge: body.challenge });
-  received.push({ headers: init.headers, raw: init.body, body });
-  return new Response(null, { status: 202 });
+const receive = async (request) => {
+  const verified = await verifyWebhookRequest(request, {
+    forSubscription: () => [SECRET],
+    pending: () => [SECRET],
+  });
+  if (verified.kind !== "verification") received.push({ headers: request.headers, verified });
+  return "response" in verified ? verified.response : new Response(null, { status: 202 });
 };
-const { events, handler } = createEventsServer({ fetch: receiver });
+// In-process receiver in place of nodeWebhookSender(), so no network is needed.
+const webhookSender = async ({ url, headers, body }) => {
+  const res = await receive(new Request(url, { method: "POST", headers, body }));
+  return { status: res.status, body: await res.text() };
+};
+const { events, handler } = createEventsServer({ webhookSender, defaultNextPollMs: 50 });
+const fetchHandler = (url, init) => handler.fetch(new Request(url, init));
+
+const clientEvents = new EventsClientExtension({ pollIntervalFloorMs: 10 });
+const v2 = new Client(
+  { name: "verify", version: "0" },
+  { versionNegotiation: { mode: "auto" }, extensions: [clientEvents] },
+);
+await v2.connect(
+  new StreamableHTTPClientTransport(new URL("http://localhost/mcp"), { fetch: fetchHandler }),
+);
+const [listed] = (await clientEvents.list()).events;
+assert(listed?.name === "deploy.finished", "events/list missing deploy.finished");
+for (const mode of ["poll", "push", "webhook"])
+  assert(listed.delivery.includes(mode), `events/list does not offer ${mode}`);
+
+for (const delivery of ["poll", "push"]) {
+  const sub = await clientEvents.subscribe({
+    name: "deploy.finished",
+    arguments: { app: "web" },
+    delivery,
+  });
+  const next = sub[Symbol.asyncIterator]().next();
+  await events.emit("deploy.finished", { app: "api", id: "d_8", status: "ok" });
+  await events.emit("deploy.finished", { app: "web", id: `d_${delivery}`, status: "ok" });
+  const { value } = await next;
+  assert(value?.data.id === `d_${delivery}`, `${delivery} client did not get the web deploy`);
+  await sub.cancel();
+}
+await v2.close();
 
 let id = 0;
 async function rpc(method, params = {}) {
@@ -71,6 +113,7 @@ async function rpc(method, params = {}) {
         accept: "application/json, text/event-stream",
         "mcp-protocol-version": "2026-07-28",
         "mcp-method": method,
+        ...(params.name ? { "mcp-name": params.name } : {}),
       },
       body: JSON.stringify({
         jsonrpc: "2.0",
@@ -85,45 +128,28 @@ async function rpc(method, params = {}) {
   return json.result;
 }
 
-assert(
-  (await rpc("server/discover")).capabilities?.events,
-  "server/discover does not advertise events",
-);
-assert(
-  (await rpc("events/list")).events[0]?.name === "deploy.finished",
-  "events/list missing deploy.finished",
-);
+const url = "https://receiver.example/cb";
 const sub = await rpc("events/subscribe", {
   name: "deploy.finished",
   arguments: { app: "web" },
-  delivery: { mode: "webhook", url: "https://receiver.example/cb", secret: SECRET },
+  delivery: { mode: "webhook", url, secret: SECRET },
 });
-
-await events.emit(
-  "deploy.finished",
-  { app: "api", id: "d_9", status: "ok" },
-  (a) => a.app === "api",
-);
-await events.emit(
-  "deploy.finished",
-  { app: "web", id: "d_10", status: "failed" },
-  (a) => a.app === "web",
+await events.emit("deploy.finished", { app: "api", id: "d_9", status: "ok" });
+await events.emit("deploy.finished", { app: "web", id: "d_10", status: "failed" });
+await events.extension.settled();
+assert(
+  received.length === 1 && received[0].verified.event?.data.id === "d_10",
+  "only the web deploy should be delivered, with a valid signature",
 );
 assert(
-  received.length === 1 && received[0].body.data.id === "d_10",
-  "only the web deploy should be delivered",
+  received[0].headers.get("x-mcp-subscription-id") === sub.id,
+  "wrong X-MCP-Subscription-Id header",
 );
-const h = received[0].headers;
-assert(h["x-mcp-subscription-id"] === sub.id, "wrong subscription id header");
-assert(
-  h["webhook-signature"] ===
-    signWebhook({
-      secret: SECRET,
-      id: h["webhook-id"],
-      timestamp: Number(h["webhook-timestamp"]),
-      body: received[0].raw,
-    }),
-  "bad webhook signature",
-);
+// The spec's unsubscribe sends only delivery.url.
+await rpc("events/unsubscribe", {
+  name: "deploy.finished",
+  arguments: { app: "web" },
+  delivery: { url },
+});
 
 console.log("[mcp-chatgpt-plugin] verification passed");

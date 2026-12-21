@@ -63,11 +63,11 @@ describe("downloadFile", () => {
     URL.createObjectURL = vi.fn(() => "blob:fake");
     URL.revokeObjectURL = vi.fn();
     const clicked: Array<{ href: string; download: string }> = [];
-    const click = vi
-      .spyOn(HTMLAnchorElement.prototype, "click")
-      .mockImplementation(function (this: HTMLAnchorElement) {
-        clicked.push({ href: this.href, download: this.download });
-      });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      clicked.push({ href: this.href, download: this.download });
+    });
 
     expect(await downloadFile(app, { name: "report.json", data: "{}" })).toBe(true);
     expect(request).not.toHaveBeenCalled();

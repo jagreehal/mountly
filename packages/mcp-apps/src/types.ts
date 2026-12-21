@@ -6,7 +6,7 @@
  * to translate and one more place to drift.
  *
  * Only genuinely mountly-specific types live here: the props a View's
- * `mount()` receives, and the sidecar declaration written next to the built HTML.
+ * `mount()` receives, and the resource declaration the build records in the App manifest.
  */
 export type {
   McpUiAppCapabilities,
@@ -27,7 +27,6 @@ export type {
 
 import type { McpViewClient } from "./bridge/view-client.js";
 import type {
-  McpUiDisplayMode,
   McpUiHostContext,
   McpUiResourceMeta,
   McpUiToolInputNotification,
@@ -63,9 +62,9 @@ export interface McpViewProps {
 }
 
 /**
- * Resource metadata written to the `.meta.json` sidecar next to the emitted
- * HTML, consumed by `mountly-mcp/server` when registering the `ui://`
- * resource with `_meta.ui = {...}`.
+ * Resource metadata recorded for each View in the App manifest, consumed by
+ * `mountly-mcp/server` when registering the `ui://` resource with
+ * `_meta.ui = {...}`.
  */
 export interface McpResourceDeclaration {
   protocolVersion: typeof MCP_APPS_PROTOCOL_VERSION;
@@ -75,7 +74,6 @@ export interface McpResourceDeclaration {
   mimeType: typeof MCP_APPS_MIME;
   /** Whether `runBridge` defers mount until the first tool-result arrives. */
   awaitToolResult: boolean;
-  displayModes: ReadonlyArray<McpUiDisplayMode>;
   _meta: {
     ui: McpUiResourceMeta;
     /** ChatGPT resource display metadata (`_meta["openai/ui"]`). */

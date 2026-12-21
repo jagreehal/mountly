@@ -59,21 +59,20 @@ The server must return useful `content` for the model and text-only clients.
 
 ## Public modules
 
-| Import                 | Interface                                             |
-| ---------------------- | ----------------------------------------------------- |
-| `mountly-mcp`          | bridge runtime and official spec types                |
-| `mountly-mcp/react`    | component adapter and hooks                           |
-| `mountly-mcp/vite`     | single- and multi-View Vite build                     |
-| `mountly-mcp/build`    | lower-level resource build for other bundlers         |
-| `mountly-mcp/artifact` | App artifact and manifest read/write APIs             |
-| `mountly-mcp/server`   | `registerMcpApps()` and compatibility server adapters |
-| `mountly-mcp/dev`      | local host and in-process server connectivity         |
-| `mountly-mcp/testing`  | `verifyMcpApps()` and conformance reports             |
+| Import                 | Interface                                           |
+| ---------------------- | --------------------------------------------------- |
+| `mountly-mcp`          | bridge runtime and official spec types              |
+| `mountly-mcp/react`    | component adapter and hooks                         |
+| `mountly-mcp/vite`     | Vite build for one or many Views                    |
+| `mountly-mcp/build`    | lower-level resource build for other bundlers       |
+| `mountly-mcp/artifact` | App artifact and manifest read/write APIs           |
+| `mountly-mcp/server`   | `registerMcpApps()` and convenience server adapters |
+| `mountly-mcp/dev`      | local host and in-process server connectivity       |
+| `mountly-mcp/testing`  | `verifyMcpApps()` and conformance reports           |
 
-The single-View Vite shape, `vite build`, `createMcpAppServer()`, and
-`serveStdio()` are compatibility adapters. They remain useful for small
-examples, but the canonical production seam is an App manifest installed into
-an application-owned server.
+`createMcpAppServer()` and `serveStdio()` own the `McpServer` for you, which
+suits small examples. In production, install the App manifest into an
+application-owned server with `registerMcpApps()`.
 
 ## What local verification proves
 

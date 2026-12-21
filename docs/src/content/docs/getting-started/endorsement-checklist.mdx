@@ -9,14 +9,14 @@ Use this as the release gate for framework-grade DX.
 
 - One obvious happy path per framework (React, Vue, Svelte).
 - Sensible defaults: light DOM by default; optional `shadow: true` for hard isolation.
-- Clear canonical naming (`mount` as primary; aliases documented as compatibility only).
+- Clear canonical naming (`mount` and `unmount`, with no aliases).
 - Errors must be actionable and include exact next step.
 
 ## Framework Semantics
 
 - React: state-preserving updates and predictable remount/unmount behavior.
 - Vue: one app instance per container, clean unmount lifecycle.
-- Svelte: Svelte 4 + 5 supported, minimal ceremony for Svelte 5.
+- Svelte: Svelte 5 supported with minimal ceremony.
 
 ## Plain HTML Integration
 

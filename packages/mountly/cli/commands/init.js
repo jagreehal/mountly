@@ -20,20 +20,20 @@ const BUNDLERS = ["tsup"];
 const BUNDLER_DEV_DEPS = {
   react: {
     vite: ',\n    "vite": "^8.0.0",\n    "mountly-vite-plugin": "^0.1.0",\n    "@vitejs/plugin-react": "^6.0.0"',
-    tsup: ',\n    "tsup": "^8.3.0"',
+    tsup: ',\n    "tsup": "^9.0.0"',
   },
   vue: {
     vite: ',\n    "vite": "^8.0.0",\n    "mountly-vite-plugin": "^0.1.0",\n    "@vitejs/plugin-vue": "^6.0.0"',
-    tsup: ',\n    "tsup": "^8.3.0"',
+    tsup: ',\n    "tsup": "^9.0.0"',
   },
   svelte: {
     vite: ',\n    "vite": "^8.0.0",\n    "mountly-vite-plugin": "^0.1.0",\n    "@sveltejs/vite-plugin-svelte": "^7.0.0"',
-    tsup: ',\n    "tsup": "^8.3.0"',
+    tsup: ',\n    "tsup": "^9.0.0",\n    "esbuild-svelte": "^0.9.0"',
   },
 };
 
 // Bump in lockstep with the mountly package version so scaffolds pin a real release.
-const MOUNTLY_VERSION = "0.2.3";
+const MOUNTLY_VERSION = "2.0.0";
 const DEFAULT_CDN = "https://esm.sh";
 
 export async function init(args) {
@@ -169,14 +169,8 @@ function printNextSteps({ name, dir, target, bundler }) {
     "  pnpm install",
     "  pnpm build",
     "",
-    "Drop the widget into any HTML page:",
-    "",
-    '  <div id="mount"></div>',
-    '  <script type="module">',
-    `    import widget from "./${name}/dist/index.js";`,
-    '    widget.mount(document.getElementById("mount"));',
-    "",
-    "For multi-vertical hosts, publish dist/peer.js to your CDN and register it in a mountly manifest.",
+    "dist/index.js imports mountly and the framework as bare specifiers.",
+    "Publish it to your CDN and register it in a mountly manifest, which writes the import map the host needs.",
     "",
   ];
   process.stdout.write(lines.join("\n"));
@@ -191,7 +185,8 @@ function renderTemplates(dir, ctx) {
     : "";
   const tailwindImport = ctx.tailwind ? '@import "mountly-tailwind";\n' : "";
   const stylesExtension = ctx.tailwind ? "generated.css" : "css";
-  const bundlerBuildCommand = ctx.bundler === "vite" ? "vite build" : "tsup";
+  const bundlerBuildCommand =
+    ctx.bundler === "vite" ? "vite build" : "tsup && tsc --declaration --emitDeclarationOnly";
   const bundlerDevCommand = ctx.bundler === "vite" ? "vite build --watch" : "tsup --watch";
   const bundlerDevDependencies = BUNDLER_DEV_DEPS[ctx.framework]?.[ctx.bundler] ?? "";
 

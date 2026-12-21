@@ -666,7 +666,7 @@ describe("Element discovery", () => {
     story.then("the override wins and none of the defaults are lost");
     expect(merged.build?.outDir).toBe("release");
     expect(merged.build?.cssCodeSplit).toBe(true);
-    expect(merged.build?.rollupOptions?.output).toMatchObject({ entryFileNames: "embed.js" });
+    expect(merged.build?.rolldownOptions?.output).toMatchObject({ entryFileNames: "embed.js" });
     expect(merged.base).toBe("./");
     return Promise.all(merged.plugins as unknown[]).then((resolved) => {
       expect(resolved.flat().map((p) => (p as { name: string }).name)).toEqual([
@@ -682,7 +682,7 @@ describe("Element discovery", () => {
 
     const external = (peer?: boolean) =>
       defineElementsConfig({ prefix: "acme", elements: { card: "src/a.tsx" }, peer }).build
-        ?.rollupOptions?.external;
+        ?.rolldownOptions?.external;
 
     story.then("a default build bundles everything, so one script tag still works anywhere");
     expect(external()).toBeUndefined();

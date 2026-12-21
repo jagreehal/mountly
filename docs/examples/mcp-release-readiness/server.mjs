@@ -1,13 +1,14 @@
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import {
   EXTENSION_ID,
   RESOURCE_MIME_TYPE,
   registerAppResource,
   registerAppTool,
 } from "@modelcontextprotocol/ext-apps/server";
+import { readMcpAppManifest } from "mountly-mcp/artifact";
 import { z } from "zod";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -67,18 +68,20 @@ export function releaseReport({ service, environment }) {
   };
 }
 
-export async function createReleaseServer(options = {}) {
-  const htmlPath = options.htmlPath ?? join(here, "dist/release_readiness.html");
-  const [html, declaration] = await Promise.all([
-    readFile(htmlPath, "utf8"),
-    readFile(`${htmlPath}.meta.json`, "utf8").then(JSON.parse),
-  ]);
+export async function createReleaseServer() {
+  const {
+    artifacts: [{ htmlPath, declaration }],
+  } = await readMcpAppManifest(join(here, "dist/mountly-mcp.manifest.json"));
+  const html = await readFile(htmlPath, "utf8");
 
   const server = new McpServer(
     { name: "mountly-release-readiness", version: "0.0.1" },
     {
-      capabilities: { resources: {}, tools: {} },
-      extensions: { [EXTENSION_ID]: { mimeTypes: [RESOURCE_MIME_TYPE] } },
+      capabilities: {
+        resources: {},
+        tools: {},
+        extensions: { [EXTENSION_ID]: { mimeTypes: [RESOURCE_MIME_TYPE] } },
+      },
     },
   );
 
@@ -109,10 +112,10 @@ export async function createReleaseServer(options = {}) {
     {
       title: "Review release readiness",
       description: "Review preflight signals for a service release",
-      inputSchema: {
+      inputSchema: z.object({
         service: z.string().min(1),
         environment: z.enum(["staging", "production"]),
-      },
+      }),
       _meta: { ui: { resourceUri: RESOURCE_URI } },
     },
     async ({ service, environment }) => {
@@ -135,10 +138,10 @@ export async function createReleaseServer(options = {}) {
     {
       title: "Record release decision",
       description: "Record an approval or hold from the interactive release view",
-      inputSchema: {
+      inputSchema: z.object({
         releaseId: z.string().min(1),
         decision: z.enum(["approve", "hold"]),
-      },
+      }),
       _meta: { ui: { resourceUri: RESOURCE_URI, visibility: ["app"] } },
     },
     async ({ releaseId, decision }) => ({

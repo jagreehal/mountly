@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -34,16 +34,15 @@ describe("createMcpAppServer", () => {
     story.given("an existing server that already owns ordinary tools and deployment");
     const packageRequire = createRequire(join(process.cwd(), "packages/mcp-apps/package.json"));
     const sdk = (path: string) => pathToFileURL(packageRequire.resolve(path)).href;
-    const [{ Client }, { InMemoryTransport }, { McpServer }] = await Promise.all([
-      import(sdk("@modelcontextprotocol/sdk/client/index.js")),
-      import(sdk("@modelcontextprotocol/sdk/inMemory.js")),
-      import(sdk("@modelcontextprotocol/sdk/server/mcp.js")),
+    const [{ Client }, { InMemoryTransport, McpServer }] = await Promise.all([
+      import(sdk("@modelcontextprotocol/client")),
+      import(sdk("@modelcontextprotocol/server")),
     ]);
     const server = new McpServer(
       { name: "application-server", version: "1.0.0" },
       { capabilities: { tools: {}, resources: {} } },
     );
-    server.registerTool("health", { inputSchema: {} }, async () => ({
+    server.registerTool("health", { inputSchema: z.object({}) }, async () => ({
       content: [{ type: "text", text: "ok" }],
     }));
 
@@ -92,6 +91,62 @@ describe("createMcpAppServer", () => {
     rmSync(dir, { recursive: true });
   });
 
+  it("wraps a raw Zod shape in z.object before the SDK sees it", async ({ task }) => {
+    story.init(task, { tags: ["mcp", "server"] });
+    const dir = mkdtempSync(join(tmpdir(), "mountly-mcp-shape-"));
+    const entry = join(dir, "view.js");
+    const bridgeRuntime = join(dir, "bridge.js");
+    writeFileSync(entry, "globalThis.__mountlyMcpView__ = { mount(){}, unmount(){} };", "utf8");
+    writeFileSync(bridgeRuntime, "/* bridge */", "utf8");
+    const built = await buildMcpResource({
+      entry,
+      uri: "ui://weather/dashboard",
+      name: "weather_dashboard",
+      output: join(dir, "weather.html"),
+      bridgeRuntimePath: bridgeRuntime,
+    });
+    const packageRequire = createRequire(join(process.cwd(), "packages/mcp-apps/package.json"));
+    const { McpServer } = await import(
+      pathToFileURL(packageRequire.resolve("@modelcontextprotocol/server")).href
+    );
+    const server = new McpServer({ name: "shape-server", version: "1.0.0" });
+    const configs: Array<{ inputSchema?: object }> = [];
+    const registerTool = server.registerTool.bind(server);
+    server.registerTool = (name: string, config: { inputSchema?: object }, cb: never) => {
+      configs.push(config);
+      return registerTool(name, config, cb);
+    };
+
+    story.given("tools declared with a raw shape and with an empty shape");
+    await registerMcpApps(server, {
+      views: [{ artifact: built.artifact }],
+      tools: [
+        {
+          name: "get_weather",
+          resourceUri: built.artifact.uri,
+          config: { inputSchema: { location: z.string() } },
+          handler: async () => ({ structuredContent: {} }),
+        },
+        {
+          name: "refresh_weather",
+          resourceUri: built.artifact.uri,
+          config: { inputSchema: {} },
+          handler: async () => ({ structuredContent: {} }),
+        },
+      ],
+    });
+
+    story.then("the SDK receives schema values, never a plain record");
+    expect(configs).toHaveLength(2);
+    for (const config of configs) expect(config.inputSchema).toHaveProperty("~standard");
+    const shape = configs[0]!.inputSchema as z.ZodObject;
+    expect(shape.safeParse({ location: "SF" }).success).toBe(true);
+    expect(shape.safeParse({ location: 1 }).success).toBe(false);
+
+    await server.close();
+    rmSync(dir, { recursive: true });
+  });
+
   it("registers a View's html and tool, then handles a tools/call", async ({ task }) => {
     story.init(task);
     const dir = mkdtempSync(join(tmpdir(), "mountly-mcp-server-"));
@@ -113,7 +168,7 @@ describe("createMcpAppServer", () => {
     const server = createMcpAppServer({
       name: "weather-server",
       version: "1.0.0",
-      views: [{ uri: "ui://weather-server/dashboard", artifact: built.htmlPath }],
+      views: [{ artifact: built.artifact }],
       tools: [
         {
           name: "get_weather",
@@ -180,92 +235,7 @@ describe("createMcpAppServer", () => {
     rmSync(dir, { recursive: true });
   });
 
-  it("throws at boot when registration uri doesn't match sidecar", async ({ task }) => {
-    story.init(task);
-    const dir = mkdtempSync(join(tmpdir(), "mountly-mcp-server-mismatch-"));
-    const entry = join(dir, "view.js");
-    const bridgeRuntime = join(dir, "bridge.js");
-    const out = join(dir, "weather.html");
-    writeFileSync(entry, "globalThis.__mountlyMcpView__ = { mount(){}, unmount(){} };", "utf8");
-    writeFileSync(bridgeRuntime, "/* bridge */", "utf8");
-
-    await buildMcpResource({
-      entry,
-      uri: "ui://weather-server/dashboard",
-      name: "weather_dashboard",
-      output: out,
-      bridgeRuntimePath: bridgeRuntime,
-    });
-    story.given("a server registering the View under the WRONG uri");
-    const server = createMcpAppServer({
-      name: "weather-server",
-      version: "1.0.0",
-      views: [{ uri: "ui://wrong/path", artifact: out }],
-      tools: [
-        {
-          name: "get_weather",
-          resourceUri: "ui://wrong/path",
-          config: { inputSchema: {} },
-          handler: async () => ({ structuredContent: {} }),
-        },
-      ],
-    });
-
-    story.then("connectInProcess() rejects with a clear mismatch error");
-    await expect(server.connectInProcess()).rejects.toThrow(
-      /registration uri 'ui:\/\/wrong\/path' does not match sidecar uri 'ui:\/\/weather-server\/dashboard'/,
-    );
-
-    rmSync(dir, { recursive: true });
-  });
-
-  it("throws at boot when registration uri does not use ui://", async ({ task }) => {
-    story.init(task);
-    const dir = mkdtempSync(join(tmpdir(), "mountly-mcp-server-invalid-scheme-"));
-    const entry = join(dir, "view.js");
-    const bridgeRuntime = join(dir, "bridge.js");
-    const out = join(dir, "weather.html");
-    const outAdmin = join(dir, "weather-admin.html");
-    writeFileSync(entry, "globalThis.__mountlyMcpView__ = { mount(){}, unmount(){} };", "utf8");
-    writeFileSync(bridgeRuntime, "/* bridge */", "utf8");
-
-    await buildMcpResource({
-      entry,
-      uri: "ui://weather-server/dashboard",
-      name: "weather_dashboard",
-      output: out,
-      bridgeRuntimePath: bridgeRuntime,
-    });
-    await buildMcpResource({
-      entry,
-      uri: "ui://weather-server/dashboard-admin",
-      name: "weather_dashboard_admin",
-      output: outAdmin,
-      bridgeRuntimePath: bridgeRuntime,
-    });
-
-    const server = createMcpAppServer({
-      name: "weather-server",
-      version: "1.0.0",
-      views: [{ uri: "https://weather-server/dashboard", artifact: out }],
-      tools: [
-        {
-          name: "get_weather",
-          resourceUri: "https://weather-server/dashboard",
-          config: { inputSchema: {} },
-          handler: async () => ({ structuredContent: {} }),
-        },
-      ],
-    });
-
-    await expect(server.connectInProcess()).rejects.toThrow(
-      /registration uri must use the 'ui:\/\/' scheme/i,
-    );
-
-    rmSync(dir, { recursive: true });
-  });
-
-  it("throws at boot when sidecar mimeType is not MCP Apps HTML", async ({ task }) => {
+  it("throws at boot when the declared mimeType is not MCP Apps HTML", async ({ task }) => {
     story.init(task);
     const dir = mkdtempSync(join(tmpdir(), "mountly-mcp-server-invalid-mime-"));
     const entry = join(dir, "view.js");
@@ -274,7 +244,7 @@ describe("createMcpAppServer", () => {
     writeFileSync(entry, "globalThis.__mountlyMcpView__ = { mount(){}, unmount(){} };", "utf8");
     writeFileSync(bridgeRuntime, "/* bridge */", "utf8");
 
-    await buildMcpResource({
+    const built = await buildMcpResource({
       entry,
       uri: "ui://weather-server/dashboard",
       name: "weather_dashboard",
@@ -282,15 +252,17 @@ describe("createMcpAppServer", () => {
       bridgeRuntimePath: bridgeRuntime,
     });
 
-    const metaPath = `${out}.meta.json`;
-    const meta = JSON.parse(readFileSync(metaPath, "utf8")) as { mimeType: string };
-    meta.mimeType = "text/html";
-    writeFileSync(metaPath, JSON.stringify(meta, null, 2), "utf8");
-
     const server = createMcpAppServer({
       name: "weather-server",
       version: "1.0.0",
-      views: [{ uri: "ui://weather-server/dashboard", artifact: out }],
+      views: [
+        {
+          artifact: {
+            ...built.artifact,
+            declaration: { ...built.artifact.declaration, mimeType: "text/html" } as never,
+          },
+        },
+      ],
       tools: [
         {
           name: "get_weather",
@@ -302,13 +274,13 @@ describe("createMcpAppServer", () => {
     });
 
     await expect(server.connectInProcess()).rejects.toThrow(
-      /sidecar mimeType must be 'text\/html;profile=mcp-app'/i,
+      /declaration mimeType must be 'text\/html;profile=mcp-app'/i,
     );
 
     rmSync(dir, { recursive: true });
   });
 
-  it("throws at boot when sidecar protocolVersion is not current", async ({ task }) => {
+  it("throws at boot when the declared protocolVersion is not current", async ({ task }) => {
     story.init(task);
     const dir = mkdtempSync(join(tmpdir(), "mountly-mcp-server-invalid-protocol-"));
     const entry = join(dir, "view.js");
@@ -317,7 +289,7 @@ describe("createMcpAppServer", () => {
     writeFileSync(entry, "globalThis.__mountlyMcpView__ = { mount(){}, unmount(){} };", "utf8");
     writeFileSync(bridgeRuntime, "/* bridge */", "utf8");
 
-    await buildMcpResource({
+    const built = await buildMcpResource({
       entry,
       uri: "ui://weather-server/dashboard",
       name: "weather_dashboard",
@@ -325,15 +297,17 @@ describe("createMcpAppServer", () => {
       bridgeRuntimePath: bridgeRuntime,
     });
 
-    const metaPath = `${out}.meta.json`;
-    const meta = JSON.parse(readFileSync(metaPath, "utf8")) as { protocolVersion: string };
-    meta.protocolVersion = "2025-01-01";
-    writeFileSync(metaPath, JSON.stringify(meta, null, 2), "utf8");
-
     const server = createMcpAppServer({
       name: "weather-server",
       version: "1.0.0",
-      views: [{ uri: "ui://weather-server/dashboard", artifact: out }],
+      views: [
+        {
+          artifact: {
+            ...built.artifact,
+            declaration: { ...built.artifact.declaration, protocolVersion: "2025-01-01" } as never,
+          },
+        },
+      ],
       tools: [
         {
           name: "get_weather",
@@ -345,7 +319,7 @@ describe("createMcpAppServer", () => {
     });
 
     await expect(server.connectInProcess()).rejects.toThrow(
-      /sidecar protocolVersion must be '2026-01-26'/i,
+      /declaration protocolVersion must be '2026-01-26'/i,
     );
 
     rmSync(dir, { recursive: true });
@@ -361,14 +335,14 @@ describe("createMcpAppServer", () => {
     writeFileSync(entry, "globalThis.__mountlyMcpView__ = { mount(){}, unmount(){} };", "utf8");
     writeFileSync(bridgeRuntime, "/* bridge */", "utf8");
 
-    await buildMcpResource({
+    const dashboard = await buildMcpResource({
       entry,
       uri: "ui://weather-server/dashboard",
       name: "weather_dashboard",
       output: out,
       bridgeRuntimePath: bridgeRuntime,
     });
-    await buildMcpResource({
+    const admin = await buildMcpResource({
       entry,
       uri: "ui://weather-server/dashboard-admin",
       name: "weather_dashboard_admin",
@@ -379,10 +353,7 @@ describe("createMcpAppServer", () => {
     const server = createMcpAppServer({
       name: "weather-server",
       version: "1.0.0",
-      views: [
-        { uri: "ui://weather-server/dashboard", artifact: out },
-        { uri: "ui://weather-server/dashboard-admin", artifact: outAdmin },
-      ],
+      views: [{ artifact: dashboard.artifact }, { artifact: admin.artifact }],
       tools: [
         {
           name: "get_weather",
@@ -449,7 +420,7 @@ describe("createMcpAppServer", () => {
       version: "1.0.0",
       // One View, two tools — declared once each, rather than repeating the
       // View alongside every tool that renders into it.
-      views: [{ uri: "ui://weather-server/dashboard", artifact: built.htmlPath }],
+      views: [{ artifact: built.artifact }],
       tools: [
         {
           name: "get_weather",

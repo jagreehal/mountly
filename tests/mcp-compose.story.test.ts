@@ -42,10 +42,9 @@ const IMPORTS = {
 async function connect() {
   const packageRequire = createRequire(join(process.cwd(), "packages/mcp-apps/package.json"));
   const sdk = (path: string) => pathToFileURL(packageRequire.resolve(path)).href;
-  const [{ McpServer }, { Client }, { InMemoryTransport }] = await Promise.all([
-    import(sdk("@modelcontextprotocol/sdk/server/mcp.js")),
-    import(sdk("@modelcontextprotocol/sdk/client/index.js")),
-    import(sdk("@modelcontextprotocol/sdk/inMemory.js")),
+  const [{ McpServer, InMemoryTransport }, { Client }] = await Promise.all([
+    import(sdk("@modelcontextprotocol/server")),
+    import(sdk("@modelcontextprotocol/client")),
   ]);
   const { EXTENSION_ID, RESOURCE_MIME_TYPE } =
     await import("../packages/mcp-apps/src/server/index");

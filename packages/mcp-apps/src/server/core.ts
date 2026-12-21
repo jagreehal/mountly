@@ -1,7 +1,10 @@
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
+import type { Client } from "@modelcontextprotocol/client";
+import {
+  CLIENT_CAPABILITIES_META_KEY,
+  InMemoryTransport,
+  McpServer,
+  type Transport,
+} from "@modelcontextprotocol/server";
 import {
   EXTENSION_ID,
   RESOURCE_MIME_TYPE,
@@ -38,13 +41,11 @@ export interface McpAppToolConfig extends Omit<
 /** A View is independent of the tools that reference it. */
 export interface McpAppViewRegistration {
   /**
-   * Built artifact or the path to its self-contained HTML — or, on a runtime
+   * Built artifact, as `readMcpAppManifest` returns it — or, on a runtime
    * with no filesystem such as Cloudflare Workers, the View itself, as
    * `mountly-mcp.views.js` exports it.
    */
-  artifact: McpAppArtifact | McpAppSource | string;
-  /** Optional assertion used by migration adapters; artifacts already own identity. */
-  uri?: string;
+  artifact: McpAppArtifact | McpAppSource;
 }
 
 /** A tool links to a separately declared View through the protocol resource URI. */
@@ -55,23 +56,6 @@ export interface McpAppToolRegistration<Args = unknown> {
   /** Convenience override for `_meta.ui.visibility`. */
   visibility?: McpUiToolVisibility | ReadonlyArray<McpUiToolVisibility>;
   handler: (args: Args, extra?: unknown) => Promise<McpAppToolResult>;
-}
-
-/**
- * The parts of an MCP server that `registerMcpApps` uses. The v1 SDK's
- * `McpServer` (`@modelcontextprotocol/sdk`) and the v2 SDK's
- * (`@modelcontextprotocol/server`) both fit, so Mountly doesn't pin your SDK.
- * Method syntax keeps the parameters bivariant, which lets both SDKs' overloads in.
- */
-export interface McpAppsServer {
-  isConnected(): boolean;
-  registerTool(name: string, config: never, callback: never): InstalledTool["registered"];
-  registerResource(name: string, uri: string, metadata: never, callback: never): { remove(): void };
-  readonly server: {
-    registerCapabilities(capabilities: never): void;
-    oninitialized?: () => void;
-    getClientCapabilities(): object | undefined;
-  };
 }
 
 export interface RegisterMcpAppsOptions {
@@ -118,13 +102,16 @@ function isSchemaLibraryValue(value: unknown): boolean {
   return typeof value === "object" && value !== null && ("~standard" in value || "_def" in value);
 }
 
-/** Convert documented JSON Schema while preserving Zod and Standard Schema values. */
+/**
+ * Convert documented JSON Schema and wrap a raw shape (`{ field: z.string() }`) in
+ * `z.object`, so the SDK only ever sees a schema value. Schema values pass through.
+ */
 function normalizeToolSchema(schema: object | undefined): object | undefined {
-  if (!schema || Object.keys(schema).length === 0) return schema;
+  if (!schema) return schema;
   const candidate = schema as Record<string, unknown>;
-  if (isSchemaLibraryValue(candidate) || Object.values(candidate).some(isSchemaLibraryValue)) {
-    return schema;
-  }
+  if (isSchemaLibraryValue(candidate)) return schema;
+  const values = Object.values(candidate);
+  if (values.length === 0 || values.some(isSchemaLibraryValue)) return z.object(candidate as never);
   const jsonSchemaKeys = [
     "$schema",
     "$ref",
@@ -142,13 +129,10 @@ function normalizeToolSchema(schema: object | undefined): object | undefined {
     : schema;
 }
 
-/** On 2026-07-28 a client declares its capabilities on every request, under this `_meta` key. */
-const CLIENT_CAPABILITIES_META_KEY = "io.modelcontextprotocol/clientCapabilities";
-
 /**
  * Whether this call's client declared the UI extension, or `undefined` when the
  * request carries no envelope (a 2025-era call, which the initialize hook below covers).
- * The v2 SDK passes the envelope as `ctx.mcpReq.envelope`; v1 has none.
+ * The SDK passes the envelope as `ctx.mcpReq.envelope`.
  */
 function callerSupportsUi(extra: unknown): boolean | undefined {
   const envelope = (extra as { mcpReq?: { envelope?: Record<string, unknown> } } | undefined)
@@ -170,7 +154,6 @@ function withTextFallback(result: McpAppToolResult): McpAppToolResult {
 function withoutUiMetadata(meta: Record<string, unknown>): Record<string, unknown> {
   const copy = { ...meta };
   delete copy.ui;
-  delete copy["ui/resourceUri"];
   return copy;
 }
 
@@ -199,11 +182,6 @@ async function loadViews(
   const names = new Set<string>();
   const uris = new Set<string>();
   for (const registration of registrations) {
-    if (registration.uri !== undefined && !registration.uri.startsWith("ui://")) {
-      throw new Error(
-        `mountly-mcp/server: registration uri must use the 'ui://' scheme (received '${registration.uri}')`,
-      );
-    }
     const view = await loadView(registration);
     const artifact = view.artifact;
     if (names.has(artifact.name))
@@ -218,8 +196,7 @@ async function loadViews(
 
 /** Reads a View from disk. Only the Node entry installs one; a Worker has no disk. */
 export type DiskViewLoader = (
-  artifact: McpAppArtifact | string,
-  uri: string | undefined,
+  artifact: McpAppArtifact,
 ) => Promise<{ artifact: McpAppArtifact; html: string }>;
 
 let diskLoader: DiskViewLoader | undefined;
@@ -231,8 +208,8 @@ export function installDiskViewLoader(loader: DiskViewLoader): void {
 
 async function loadView(registration: McpAppViewRegistration): Promise<LoadedView> {
   const supplied = registration.artifact;
-  if (typeof supplied !== "string" && "html" in supplied) {
-    const source = parseMcpAppSource(supplied, registration.uri);
+  if ("html" in supplied) {
+    const source = parseMcpAppSource(supplied);
     return { artifact: source, html: source.html };
   }
   if (!diskLoader) {
@@ -242,7 +219,7 @@ async function loadView(registration: McpAppViewRegistration): Promise<LoadedVie
         "views.map((artifact) => ({ artifact })).",
     );
   }
-  return diskLoader(supplied, registration.uri);
+  return diskLoader(supplied);
 }
 
 /**
@@ -251,7 +228,7 @@ async function loadView(registration: McpAppViewRegistration): Promise<LoadedVie
  * transports, prompts, ordinary tools, and deployment.
  */
 export async function registerMcpApps(
-  server: McpAppsServer,
+  server: McpServer,
   options: RegisterMcpAppsOptions,
 ): Promise<RegisteredMcpApps> {
   if (server.isConnected()) {
@@ -272,7 +249,7 @@ export async function registerMcpApps(
 
   server.server.registerCapabilities({
     extensions: { [EXTENSION_ID]: { mimeTypes: [RESOURCE_MIME_TYPE] } },
-  } as never);
+  });
 
   const resources = views.map(({ artifact, html }) => {
     const resourceMeta: Record<string, unknown> = {
@@ -281,7 +258,7 @@ export async function registerMcpApps(
     const openaiUi = artifact.declaration._meta["openai/ui"];
     if (openaiUi !== undefined) resourceMeta["openai/ui"] = openaiUi;
     return registerAppResource(
-      server as never,
+      server,
       artifact.name,
       artifact.uri,
       {
@@ -307,7 +284,7 @@ export async function registerMcpApps(
     const config = registration.config ?? {};
     const inputSchema = normalizeToolSchema(config.inputSchema);
     const registered = registerAppTool(
-      server as never,
+      server,
       registration.name,
       {
         ...config,
@@ -336,10 +313,16 @@ export async function registerMcpApps(
     return { registration, registered, metadataWithoutUi: withoutUi, visibility };
   });
 
+  // A 2025-era client declares its capabilities once, in `initialize`.
+  let clientCapabilities: unknown;
+  const removeInitializeHook = server.server.use("initialize", (request, ctx, next) => {
+    clientCapabilities = (request.params as { capabilities?: unknown } | undefined)?.capabilities;
+    return next(request, ctx);
+  });
   const previousInitialized = server.server.oninitialized;
   const handleInitialized = () => {
     previousInitialized?.();
-    const ui = getUiCapability(server.server.getClientCapabilities() as never);
+    const ui = getUiCapability(clientCapabilities as never);
     if (ui?.mimeTypes?.includes(RESOURCE_MIME_TYPE)) return;
     for (const resource of resources) resource.remove();
     for (const tool of tools) {
@@ -355,6 +338,7 @@ export async function registerMcpApps(
   return {
     artifacts: views.map((view) => view.artifact),
     remove() {
+      removeInitializeHook();
       for (const resource of resources) resource.remove();
       for (const tool of tools) tool.registered.remove();
       if (server.server.oninitialized === handleInitialized) {
@@ -388,6 +372,8 @@ export function createMcpAppServer(options: CreateMcpAppServerOptions): RunningM
   }
   return {
     async connectInProcess(connectOptions) {
+      // Loaded here so a server-only install needs no `@modelcontextprotocol/client`.
+      const { Client } = await import("@modelcontextprotocol/client");
       const next = await build();
       const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
       await next.connect(serverTransport);

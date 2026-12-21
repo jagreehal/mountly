@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import {
   DEMO_APP_ONLY_URI,
   DEMO_APP_ONLY_TOOL,
@@ -22,7 +21,6 @@ export async function runVerification() {
     assert.ok(appOnlyTool, "expected app-only tool to be registered");
     assert.deepEqual(appOnlyTool?._meta?.ui?.visibility, ["app"]);
     assert.equal(appOnlyTool?._meta?.ui?.resourceUri, DEMO_APP_ONLY_URI);
-    // Modern + legacy meta key both populated by registerAppTool.
     assert.equal(tool._meta?.ui?.resourceUri, DEMO_URI);
 
     const resources = await client.listResources();
@@ -89,13 +87,12 @@ export async function runVerification() {
     });
     assert.deepEqual(callMonthly.structuredContent, SAMPLE_PAYMENTS.monthly);
 
-    // Sidecar reflects the spec-shaped resource declaration.
-    const metaPath = `${built.htmlPath}.meta.json`;
-    const meta = JSON.parse(await readFile(metaPath, "utf8"));
+    // The build returns the spec-shaped resource declaration.
+    const meta = built.declaration;
     assert.equal(meta.awaitToolResult, true);
     assert.equal(meta.mimeType, "text/html;profile=mcp-app");
     assert.equal(meta.protocolVersion, "2026-01-26");
-    assert.ok(Array.isArray(meta.displayModes));
+    assert.ok(Array.isArray(meta._meta.ui.availableDisplayModes));
 
     console.log("[mcp-app-demo] verification passed");
     console.log(`- tool: ${DEMO_TOOL}`);

@@ -24,21 +24,24 @@
     </script>
     <script type="module">
       import { createWidget } from "/packages/adapters/mountly-svelte/dist/index.js";
+      import { mount, unmount } from "/tests/fixtures/svelte-runtime-stub.js";
 
       let destroyCalls = 0;
-      class HelloComponent {
-        constructor({ target, props }) {
-          this.el = document.createElement("span");
-          this.el.textContent = String(props?.msg ?? "");
-          target.appendChild(this.el);
-        }
-        $destroy() {
-          destroyCalls += 1;
-          this.el?.remove();
-        }
+      function HelloComponent(target, props) {
+        const el = document.createElement("span");
+        el.textContent = String(props?.msg ?? "");
+        target.appendChild(el);
       }
 
-      const w = createWidget(HelloComponent, { shadow: true, styles: ".x{}" });
+      const w = createWidget(HelloComponent, {
+        mount,
+        unmount(handle) {
+          destroyCalls += 1;
+          unmount(handle);
+        },
+        shadow: true,
+        styles: ".x{}",
+      });
       const c = document.getElementById("c");
       w.mount(c, { msg: "alive" });
 

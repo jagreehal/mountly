@@ -24,20 +24,18 @@
     </script>
     <script type="module">
       import { createWidget } from "/packages/adapters/mountly-svelte/dist/index.js";
+      import { mount, unmount } from "/tests/fixtures/svelte-runtime-stub.js";
 
-      class HelloComponent {
-        constructor({ target, props }) {
-          this.el = document.createElement("span");
-          this.el.className = "svelte-mounted";
-          this.el.textContent = String(props?.msg ?? "");
-          target.appendChild(this.el);
-        }
-        $destroy() {
-          this.el?.remove();
-        }
+      function HelloComponent(target, props) {
+        const el = document.createElement("span");
+        el.className = "svelte-mounted";
+        el.textContent = String(props?.msg ?? "");
+        target.appendChild(el);
       }
 
       const widget = createWidget(HelloComponent, {
+        mount,
+        unmount,
         shadow: true,
         styles: ".svelte-mounted{color:rgb(11, 22, 33)}",
       });

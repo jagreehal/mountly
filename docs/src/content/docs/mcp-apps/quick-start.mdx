@@ -16,8 +16,8 @@ Or install [Agent Skills](/mountly/mcp-apps/agent-skills/) and ask an agent to c
 the App. The steps below match what the scaffold emits.
 
 ```bash
-npm install mountly-mcp react react-dom @modelcontextprotocol/sdk
-npm install -D vite @vitejs/plugin-react
+npm install mountly-mcp react react-dom @modelcontextprotocol/server
+npm install -D vite @vitejs/plugin-react @modelcontextprotocol/client
 ```
 
 ## 1. Publish the View
@@ -92,14 +92,14 @@ export default defineConfig({
 npx mountly-mcp build
 ```
 
-You get `dist/payment_quote.html`, its metadata sidecar, and
-`dist/mountly-mcp.manifest.json`. Hosts block origins missing from `csp`.
+You get `dist/payment_quote.html` and `dist/mountly-mcp.manifest.json`, which
+records its resource declaration. Hosts block origins missing from `csp`.
 
 ## 3. Register on your server
 
 ```ts
 // src/create-server.ts
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import { readMcpAppManifest } from "mountly-mcp/artifact";
 import { registerMcpApps } from "mountly-mcp/server";
 
@@ -143,7 +143,7 @@ Stdio:
 
 ```ts
 // src/server.ts
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import createServer from "./create-server.js";
 
 const server = await createServer();

@@ -292,7 +292,7 @@ escape.
   cookies, pass `allow: "storage-access"` and follow the
   [Storage Access flow](https://github.com/jagreehal/resize-iframe#third-party-embedding-and-cookies).
 - `loadData`, a custom cache key or your own render step: use `iframeModule(src,
-options)` inside `createOnDemandFeature({ loadModule })` instead of
+  options)` inside `createOnDemandFeature({ loadModule })` instead of
   `iframeFeature`.
 
 ## Runtime verticals (load remotes after boot)
@@ -330,7 +330,7 @@ npx mountly init my-host --host
 # --cdn <url>    ESM CDN base for the import map (default: https://esm.sh)
 ```
 
-Emits `index.html`, `host.js` (one `bootstrapMountly` call), `manifest.json` (with a `$schema` reference), and a `package.json` wired with `dev` + `validate` scripts. Scaffold a vertical with `npx mountly init my-widget` (see [Migration](#migration-from-tsup-widgets)).
+Emits `index.html`, `host.js` (one `bootstrapMountly` call), `manifest.json` (with a `$schema` reference), and a `package.json` wired with `dev` + `validate` scripts. Scaffold a vertical with `npx mountly init my-widget`. The scaffold builds with tsup and emits one `dist/index.js` that leaves the framework and mountly external. For the `dist/index.js` and `dist/peer.js` pair and a manifest fragment, move it to Vite (see [Migration](#migration-from-tsup-widgets)).
 
 ### Validate a manifest
 
@@ -413,9 +413,14 @@ The host then `bootstrapMountly("/api/manifest")` (client) or `renderMountlyHead
 Use `mountly/contracts` for typed platform bus events. Teams agree on event names and payloads without importing each other's widget code:
 
 ```ts
-import { createPlatformBus } from "mountly/contracts";
+import { createTypedPlatformBus } from "mountly/contracts";
 
-const bus = createPlatformBus();
+type ShopEvents = {
+  "payment:selected": { paymentId: string; amount: number; currency: string };
+  "cart:updated": { itemCount: number; total: number; currency: string };
+};
+
+const bus = createTypedPlatformBus<ShopEvents>();
 bus.on("payment:selected", (payload) => {
   /* react in another vertical */
 });
@@ -449,8 +454,6 @@ For SSR-heavy hosts, render the shell with your framework, emit the import map w
 2. Keep the same widget export contract (`mount`, `unmount`, `default`).
 3. Publish `dist/peer.js` to your CDN.
 4. Register the URL in your host manifest.
-
-`mountly init` defaults to Vite; use `--bundler tsup` for the legacy scaffold.
 
 ## Examples
 

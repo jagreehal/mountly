@@ -50,7 +50,7 @@ test("cli init scaffolds a react widget package", () => {
     story.then("output contains build command");
     expect(out).toContain("pnpm build");
     story.then("output contains widget.mount");
-    expect(out).toContain("widget.mount");
+    expect(out).toContain("mountly manifest");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -74,7 +74,7 @@ test("cli init scaffolds a vue widget package", () => {
     expect(out).toContain(`cd ${dir}/my-vue-widget`);
     expect(out).toContain("pnpm install");
     expect(out).toContain("pnpm build");
-    expect(out).toContain("widget.mount");
+    expect(out).toContain("mountly manifest");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -90,17 +90,17 @@ test("cli init scaffolds a svelte widget package", () => {
     const files = readdirSync(`${dir}/my-svelte-widget`);
     expect(files).toContain("package.json");
     expect(files).toContain("src");
-    expect(existsSync(`${dir}/my-svelte-widget/src/Component.ts`)).toBe(true);
+    expect(existsSync(`${dir}/my-svelte-widget/src/Component.svelte`)).toBe(true);
     expect(existsSync(`${dir}/my-svelte-widget/src/styles.css`)).toBe(true);
     expect(existsSync(`${dir}/my-svelte-widget/src/index.ts`)).toBe(true);
     expect(existsSync(`${dir}/my-svelte-widget/tsup.config.ts`)).toBe(true);
     expect(existsSync(`${dir}/my-svelte-widget/vite.config.ts`)).toBe(false);
-    expect(existsSync(`${dir}/my-svelte-widget/src/Component.ts.tmpl`)).toBe(false);
+    expect(existsSync(`${dir}/my-svelte-widget/src/Component.svelte.tmpl`)).toBe(false);
 
     expect(out).toContain(`cd ${dir}/my-svelte-widget`);
     expect(out).toContain("pnpm install");
     expect(out).toContain("pnpm build");
-    expect(out).toContain("widget.mount");
+    expect(out).toContain("mountly manifest");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

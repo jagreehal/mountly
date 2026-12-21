@@ -22,9 +22,9 @@ export interface ManifestFragmentPluginOptions {
  * declaration emit, and nothing else. A project without it still gets a
  * fragment — one that carries no types — rather than a failed build.
  */
-async function loadTypeScript(): Promise<typeof import("typescript/unstable/sync") | undefined> {
+async function loadTypeScript(): Promise<typeof import("typescript/sync") | undefined> {
   try {
-    return await import("typescript/unstable/sync");
+    return await import("typescript/sync");
   } catch {
     return undefined;
   }
@@ -83,7 +83,7 @@ export function mountlyManifestFragmentPlugin(options: ManifestFragmentPluginOpt
 
     const api = new API();
     try {
-      const snapshot = api.updateSnapshot({ openFiles: [...sources] });
+      const snapshot = api.createSnapshot({ openFiles: [...sources] });
       for (const entry of sources) {
         const project = snapshot.getDefaultProjectForFile(entry);
         if (!project) continue;
@@ -110,7 +110,7 @@ export function mountlyManifestFragmentPlugin(options: ManifestFragmentPluginOpt
   }
 
   function commonDir(paths: string[]): string {
-    const parts = paths.map((value) => resolve(value).split("/"));
+    const parts = paths.map((value) => dirname(resolve(value)).split("/"));
     const shared: string[] = [];
     for (let index = 0; ; index++) {
       const segment = parts[0]?.[index];

@@ -197,8 +197,8 @@ imports its pure UI library once and renders it twice on the same page:
   pattern proving real third-party React deps survive the pipeline).
 - `tests/fixtures/bridge-vue-host.html`: Vue 3 with `createApp` direct
   render alongside the mountly bridge.
-- `tests/fixtures/bridge-svelte-host.html`: Svelte 4-style class
-  components rendered directly via `new Component({ target, props })`
+- `tests/fixtures/bridge-svelte-host.html`: Svelte 5-style function
+  components rendered directly via `mount(Component, { target, props })`
   alongside the bridge.
 
 `tests/bridge-pure-ui-libraries.spec.ts` asserts the same shape for all

@@ -8,6 +8,6 @@ export default defineConfig({
   format: ["esm"],
   clean: true,
   // `typescript` is matched by pattern so its subpaths stay external too —
-  // `typescript/unstable/sync` is imported dynamically and must not be bundled.
+  // `typescript/sync` is imported dynamically and must not be bundled.
   external: ["vite", "mountly-manifest", /^typescript(\/|$)/],
 });

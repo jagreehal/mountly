@@ -1,9 +1,9 @@
 /* Generative UI — design tokens + component styles.
  * Dark-first, neutrals tinted toward blue-grey (OKLCH), one warm amber accent.
- * Geist (Vercel's typeface) for UI + Geist Mono for figures; graceful system
+ * IBM Plex Sans for UI + JetBrains Mono for figures; graceful system
  * fallback under strict CSP. Imported as a text string into the View bundle. */
 
-@import url("https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap");
 
 :root {
   --bg: oklch(0.17 0.015 256);
@@ -13,7 +13,7 @@
   --border-strong: oklch(0.4 0.022 256);
   --fg: oklch(0.97 0.004 256);
   --muted: oklch(0.7 0.015 256);
-  --faint: oklch(0.56 0.015 256);
+  --faint: oklch(0.62 0.015 256);
 
   --accent: oklch(0.8 0.13 66);
   --accent-ink: oklch(0.26 0.05 66);
@@ -32,8 +32,8 @@
   --s-5: 24px;
   --s-6: 32px;
 
-  --sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --sans: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
 }
 
 .gv-root {

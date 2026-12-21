@@ -4,7 +4,6 @@
  * it, and the slots it renders. The prop table in `props.ts` says how to wire a
  * prop; this says what it is for.
  */
-import { parseAst } from "vite";
 import {
   findExport,
   keyOf,
@@ -12,10 +11,10 @@ import {
   macroCall,
   membersOf,
   propsType,
-  scriptOf,
   svelteProps,
   type ExtractOptions,
   type Node,
+  parseComponent,
 } from "./props.js";
 
 /** A JSON Schema, as far as the build can derive one from a TypeScript type. */
@@ -221,9 +220,7 @@ function htmlCommentBeforeScript(code: string): string | undefined {
 export function extractDocs(code: string, options: ExtractOptions = {}): ComponentDocs {
   try {
     const file = options.file ?? "component.tsx";
-    const sfc = /\.(vue|svelte)$/.exec(file)?.[1];
-    const source = sfc ? scriptOf(code) : code;
-    const body = parseAst(source, { lang: sfc ? "ts" : "tsx" }).body as unknown as Node[];
+    const { sfc, source, body } = parseComponent(file, code);
     const types = localTypes(body);
 
     let declared: Node | undefined;
