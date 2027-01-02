@@ -57,6 +57,7 @@
     "executable-stories-playwright": "^9.3.2",
     "executable-stories-vitest": "^9.2.2",
     "jsdom": "^31.3.0",
+    "miniflare": "^5.20261217.1",
     "mountly": "workspace:*",
     "mountly-manifest": "workspace:*",
     "mountly-vite-plugin": "workspace:*",

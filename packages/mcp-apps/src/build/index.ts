@@ -39,6 +39,8 @@ export interface BuildSelfContainedOptions {
   name: string;
   output: string;
   description?: string;
+  /** The language of the View's text, as a BCP 47 tag. Defaults to `en`. */
+  lang?: string;
   awaitToolResult?: boolean;
   displayModes?: ReadonlyArray<McpUiDisplayMode>;
   /**
@@ -133,11 +135,14 @@ async function writeResource(options: WriteResourceOptions): Promise<BuildResult
     streamToolInput: options.streamToolInput ?? false,
   };
 
+  const title = options.description ?? options.name;
   const html =
     options.mode === "cdn"
       ? emitHtml({
           mode: "cdn",
           uri: options.uri,
+          title,
+          lang: options.lang,
           jsUrl: options.cdn.jsUrl,
           cssUrl: options.cdn.cssUrl,
           bridgeRuntimeJs,
@@ -146,6 +151,8 @@ async function writeResource(options: WriteResourceOptions): Promise<BuildResult
       : emitHtml({
           mode: "self-contained",
           uri: options.uri,
+          title,
+          lang: options.lang,
           js: options.js,
           css: options.css,
           bridgeRuntimeJs,

@@ -12,18 +12,24 @@ export interface EmitHtmlConfig {
   streamToolInput?: boolean;
 }
 
-export interface EmitHtmlSelfContainedInput {
-  mode: "self-contained";
+interface EmitHtmlDocument {
   uri: string;
+  /** The document title, which assistive technology reads out. Defaults to the uri. */
+  title?: string;
+  /** The language of the View's text. Defaults to `en`. */
+  lang?: string;
+}
+
+export interface EmitHtmlSelfContainedInput extends EmitHtmlDocument {
+  mode: "self-contained";
   js: string;
   css: string;
   bridgeRuntimeJs: string;
   config?: EmitHtmlConfig;
 }
 
-export interface EmitHtmlCdnInput {
+export interface EmitHtmlCdnInput extends EmitHtmlDocument {
   mode: "cdn";
-  uri: string;
   jsUrl: string;
   cssUrl: string;
   bridgeRuntimeJs: string;
@@ -68,6 +74,7 @@ function configScript(config: EmitHtmlConfig | undefined): string[] {
 export function emitHtml(input: EmitHtmlInput): string {
   const head = [
     `<meta charset="utf-8">`,
+    `<title>${escapeAttr(input.title ?? input.uri)}</title>`,
     `<meta name="mountly-mcp-protocol" content="${MCP_APPS_PROTOCOL_VERSION}">`,
     `<meta name="mountly-mcp-uri" content="${escapeAttr(input.uri)}">`,
   ];
@@ -79,7 +86,7 @@ export function emitHtml(input: EmitHtmlInput): string {
       ...configScript(input.config),
       `<script type="module">${escapeInlineScript(input.js)}\n${escapeInlineScript(input.bridgeRuntimeJs)}</script>`,
     ];
-    return template(head, body);
+    return template(head, body, input.lang);
   }
 
   head.push(`<link rel="stylesheet" href="${escapeAttr(input.cssUrl)}">`);
@@ -91,12 +98,12 @@ export function emitHtml(input: EmitHtmlInput): string {
     `<script type="module" src="${escapeAttr(input.jsUrl)}"></script>`,
     `<script type="module">${escapeInlineScript(input.bridgeRuntimeJs)}</script>`,
   ];
-  return template(head, body);
+  return template(head, body, input.lang);
 }
 
-function template(head: string[], body: string[]): string {
+function template(head: string[], body: string[], lang = "en"): string {
   return `<!doctype html>
-<html data-mountly-mcp>
+<html lang="${escapeAttr(lang)}" data-mountly-mcp>
 <head>
 ${head.join("\n")}
 </head>

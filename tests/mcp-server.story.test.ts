@@ -460,6 +460,10 @@ describe("createMcpAppServer", () => {
     const resources = await client.listResources();
     expect(resources.resources.some((r) => r.uri === "ui://weather-server/dashboard")).toBe(false);
 
+    story.and("calling it by name returns an error");
+    const refused = await client.callTool({ name: "refresh_weather", arguments: {} });
+    expect(refused.isError).toBe(true);
+
     story.then("the tool still answers, with a text content block for the model");
     const result = (await client.callTool({
       name: "get_weather",

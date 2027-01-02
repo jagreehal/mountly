@@ -18,6 +18,7 @@ interface DashboardData {
 }
 
 interface DashboardResult {
+  isError?: boolean;
   structuredContent?: DashboardData;
 }
 
@@ -90,7 +91,7 @@ function render(container: Element, props: McpViewProps): void {
   const style = document.createElement("style");
   style.textContent = STYLES;
 
-  const card = el("div", "card");
+  const card = el("main", "card");
   card.append(el("p", "eyebrow", "MCP App · Mountly"));
   card.append(el("h1", undefined, data?.topic ? `${data.topic} Dashboard` : "Dashboard"));
 
@@ -133,6 +134,7 @@ async function refresh(container: Element, props: McpViewProps): Promise<void> {
       name: "refreshDashboard",
       arguments: { reason: "User clicked refresh" },
     })) as DashboardResult;
+    if (next.isError) throw new Error("Refresh failed.");
     const content = next.structuredContent;
     if (content) {
       state.data = { ...state.data, ...content, topic: content.topic ?? state.data?.topic };

@@ -68,10 +68,47 @@ const handler = createMcpHandler(async () => {
 export default { fetch: (request: Request) => handler.fetch(request) };
 ```
 
-Each 2026-07-28 request carries the client's capabilities. Mountly reads them on
-every call, and answers an app-only tool (`visibility: "app"`) with an error when
-the caller doesn't render MCP Apps. Handlers always receive `(args, ctx)`; a tool
+Each 2026-07-28 request carries the client's capabilities, and Mountly reads them on
+each list and call. See [Tool visibility](#tool-visibility). Handlers always receive `(args, ctx)`; a tool
 without an `inputSchema` gets `{}` as `args`.
+
+## Deploy over HTTP
+
+Scaffolds ship `serve-http.mjs`, which serves Streamable HTTP at `/mcp`:
+
+```bash
+pnpm build
+HOST=0.0.0.0 ALLOWED_HOSTS=mcp.example.com pnpm start
+```
+
+| Variable        | Default                     | Purpose                                           |
+| --------------- | --------------------------- | ------------------------------------------------- |
+| `PORT`          | `3000`                      | Port to listen on                                 |
+| `HOST`          | `127.0.0.1`                 | Address to listen on; `0.0.0.0` in a container    |
+| `ALLOWED_HOSTS` | `localhost,127.0.0.1,[::1]` | Hostnames people reach it by, separated by commas |
+
+Each request gets its own server, so you can run several instances with no shared
+session. `/healthz` answers health checks, and `SIGTERM` lets calls in progress finish.
+Add your authentication before it serves private data.
+
+## Handler errors
+
+Pass `onToolError` to log what a handler throws and choose the text the client sees.
+Details such as connection strings stay in your logs:
+
+```ts
+await registerMcpApps(server, {
+  views,
+  tools,
+  onToolError(error, tool) {
+    console.error(tool, error);
+    return "Something went wrong. Please try again.";
+  },
+});
+```
+
+Return `undefined` to send the error's own message. A `ProtocolError` always reaches
+the client, which acts on its code.
 
 ## ChatGPT extensions
 
@@ -135,9 +172,14 @@ visibility override for UI-only actions:
 ```
 
 `visibility` accepts one value or an array. App-only tools are callable from
-the View but are not exposed to the model. On clients without MCP Apps support,
-Mountly removes app-only tools and UI resources while preserving model-visible
-tools without their UI metadata.
+the View but are not exposed to the model. For clients without
+MCP Apps support, Mountly lists the model-visible tools without their UI metadata,
+leaves out app-only tools and Views, and answers an app-only call with an error.
+Lists differ by client, so Mountly marks them `cacheScope: "private"`.
+
+A 2025-era client declares its support once, in `initialize`. Over stateless HTTP,
+Mountly lists such a client the full set of tools. Treat visibility as presentation, and
+check permissions in the handler.
 
 ## Schemas and metadata
 

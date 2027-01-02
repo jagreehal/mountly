@@ -19,7 +19,7 @@ npx mountly-mcp doctor
 - `createMcpView` from `mountly-mcp/react` (vanilla: `publishMcpView`)
 - `mountlyMcpViews({ apps })` from `mountly-mcp/vite`
 - `readMcpAppManifest("dist/mountly-mcp.manifest.json")` from `mountly-mcp/artifact`
-- `registerMcpApps(server, { views, tools })` from `mountly-mcp/server` (before `connect`)
+- `registerMcpApps(server, { views, tools, onToolError })` from `mountly-mcp/server` (before `connect`)
 - Fixtures file: `mcp.fixtures.json`
 
 ## Forbidden

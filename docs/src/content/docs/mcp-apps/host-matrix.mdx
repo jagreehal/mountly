@@ -74,7 +74,9 @@ Log to stderr. stdout is the JSON-RPC channel.
 
 ### ChatGPT
 
-Serve Streamable HTTP (typically `/mcp`) over HTTPS. Tunnel locally or deploy.
+Serve Streamable HTTP at `/mcp` over HTTPS. Scaffolds ship
+[`serve-http.mjs`](/mountly/mcp-apps/production-integration/#deploy-over-http): run
+`pnpm start` behind a tunnel, or deploy it.
 
 1. `pnpm add @openai/mcp-extensions`
 2. Pass `openaiUi` on the View and `openaiUiToolMeta({ entrypoints: [...] })` on tools via `mountly-mcp/openai/server`

@@ -8,7 +8,7 @@ MCP App scaffolded with `mountly-mcp create`.
 pnpm install
 pnpm dev                 # sandboxed AppBridge host on :5179 (uses --server ./server.mjs)
 pnpm verify              # static conformance
-pnpm verify:render       # + Chromium mount check (needs Playwright)
+pnpm verify:render       # + Chromium mount and accessibility checks (pnpm exec playwright install chromium)
 pnpm typecheck           # TypeScript 7 (native tsc, a.k.a. tsgo)
 pnpm lint                # oxlint, type-aware via tsgolint
 ```
@@ -18,6 +18,7 @@ pnpm lint                # oxlint, type-aware via tsgolint
 | `src/view.tsx` | `createMcpView`: View entry; reads tool data via `useToolResult` |
 | `server.mjs` | `registerMcpApps`: factory for `mountly-mcp dev --server` |
 | `serve-stdio.mjs` | Stdio entry for Claude Desktop / VS Code / ChatGPT connectors |
+| `serve-http.mjs` | HTTP entry for ChatGPT and hosted deployments (`pnpm start`) |
 | `mcp.fixtures.json` | Tool **arguments** when using `--server` |
 | `vite.config.ts` | `mountlyMcpViews({ apps: [...] })` |
 | `dist/mountly-mcp.manifest.json` | Build artifact (after `pnpm build` / first `dev`) |
@@ -63,7 +64,18 @@ Never write logs to **stdout** in a stdio server.
 
 ### ChatGPT
 
-Use a connector / custom MCP that runs the same `serve-stdio.mjs` (or an HTTP transport your deployment owns). Mountly does not own OAuth or hosting.
+Use a connector that points at `https://…/mcp`, served by `serve-http.mjs`. For a local try, run `pnpm start` behind a tunnel with the tunnel's hostname in `ALLOWED_HOSTS`.
+
+## Deploy
+
+```bash
+pnpm build
+HOST=0.0.0.0 ALLOWED_HOSTS=mcp.example.com pnpm start
+```
+
+`serve-http.mjs` serves Streamable HTTP at `/mcp` and a health check at `/healthz`.
+`ALLOWED_HOSTS` lists the hostnames people reach it by. Add your
+authentication before it serves private data.
 
 ## CI
 

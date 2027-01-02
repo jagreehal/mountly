@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
+import { createMcpHandler, McpServer, ProtocolError } from "@modelcontextprotocol/server";
 import { story } from "executable-stories-vitest";
 import { describe, expect, it } from "vite-plus/test";
 import { buildMcpResource } from "../packages/mcp-apps/src/build/index";
@@ -69,7 +69,7 @@ const handler = createMcpHandler(
   { onerror: (error) => console.error("[v2 handler]", error) },
 );
 
-async function connect(ui: boolean): Promise<Client> {
+async function connect(ui: boolean, server = handler): Promise<Client> {
   const client = new Client(
     { name: "host", version: "1.0.0" },
     {
@@ -86,13 +86,109 @@ async function connect(ui: boolean): Promise<Client> {
   // No port: the transport hands each request straight to the handler.
   await client.connect(
     new StreamableHTTPClientTransport(new URL("http://localhost/mcp"), {
-      fetch: (url, init) => handler.fetch(new Request(url, init)),
+      fetch: (url, init) => server.fetch(new Request(url, init)),
     }),
   );
   return client;
 }
 
 describe("registerMcpApps on the v2 SDK (2026-07-28)", () => {
+  it("lists no Views or app-only tools for a host that renders no Views", async ({ task }) => {
+    story.init(task, { tags: ["mcp", "server", "sdk-v2"] });
+    story.given("a per-request server with model-visible and app-only tools");
+    const client = await connect(false);
+
+    story.when("a text-only host lists tools and resources");
+    const { tools } = await client.listTools();
+    const { resources } = await client.listResources();
+
+    story.then("it sees only tools it can use, without UI metadata");
+    expect(tools.map((tool) => tool.name)).toEqual(["get_weather", "list_stations"]);
+    expect(tools.every((tool) => tool._meta?.ui === undefined)).toBe(true);
+    expect(resources).toEqual([]);
+  });
+
+  it("keeps lists that depend on the client out of shared caches", async ({ task }) => {
+    story.init(task, { tags: ["mcp", "server", "sdk-v2"] });
+    story.given("a server that marks its lists as public");
+    const hint = { ttlMs: 60_000, cacheScope: "public" } as const;
+    const cached = createMcpHandler(async () => {
+      const server = new McpServer(
+        { name: "cached", version: "1.0.0" },
+        { cacheHints: { "tools/list": hint, "resources/list": hint } },
+      );
+      await registerMcpApps(server, {
+        views: [{ artifact }],
+        tools: [{ name: "get_weather", resourceUri: VIEW.uri, handler: async () => ({}) }],
+      });
+      return server;
+    });
+
+    for (const ui of [true, false]) {
+      story.when(
+        `a host that ${ui ? "renders" : "does not render"} Views lists tools and resources`,
+      );
+      const client = await connect(ui, cached);
+
+      story.then("each list is private and keeps its lifetime");
+      const expected = { ttlMs: 60_000, cacheScope: "private" };
+      expect(await client.listTools()).toMatchObject(expected);
+      expect(await client.listResources()).toMatchObject(expected);
+    }
+  });
+
+  it("gives the server a handler's error and the client only the chosen text", async ({ task }) => {
+    story.init(task, { tags: ["mcp", "server", "errors"] });
+    story.given("a tool that throws an error with a password in it, and one that asks for a URL");
+    const secret = new Error("connect ECONNREFUSED postgres://admin:hunter2@db");
+    const reported: unknown[] = [];
+    const failing = createMcpHandler(async () => {
+      const server = new McpServer({ name: "failing", version: "1.0.0" });
+      await registerMcpApps(server, {
+        views: [{ artifact }],
+        tools: [
+          {
+            name: "save",
+            resourceUri: VIEW.uri,
+            handler: async () => {
+              throw secret;
+            },
+          },
+          {
+            name: "sign_in",
+            resourceUri: VIEW.uri,
+            handler: async () => {
+              throw new ProtocolError(-32_602, "Sign in first");
+            },
+          },
+        ],
+        onToolError: (error, tool) => {
+          reported.push([tool, error]);
+          return "Could not save.";
+        },
+      });
+      return server;
+    });
+    const client = await connect(true, failing);
+
+    story.when("a host calls both");
+    const result = await client.callTool({ name: "save", arguments: {} });
+    const signIn = await client
+      .callTool({ name: "sign_in", arguments: {} })
+      .then(JSON.stringify, String);
+
+    story.then("the server has the error, the client has the safe text");
+    expect(result).toMatchObject({
+      isError: true,
+      content: [{ type: "text", text: "Could not save." }],
+    });
+    expect(JSON.stringify(result)).not.toContain("hunter2");
+
+    story.and("a protocol error still reaches the client as it is");
+    expect(signIn).toContain("Sign in first");
+    expect(reported).toEqual([["save", secret]]);
+  });
+
   it("serves the View and its linked tool from a per-request server", async ({ task }) => {
     story.init(task, { tags: ["mcp", "server", "sdk-v2"] });
     story.given("a v2 McpServer built per request, with Mountly Views registered in the factory");
