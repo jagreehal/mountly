@@ -53,7 +53,7 @@
     "@vitest/browser": "5.1.2",
     "@vitest/browser-playwright": "5.1.2",
     "@vue/test-utils": "^2.6.0",
-    "executable-stories-formatters": "^2.4.1",
+    "executable-stories-formatters": "^2.5.1",
     "executable-stories-playwright": "^9.3.2",
     "executable-stories-vitest": "^9.2.2",
     "jsdom": "^31.3.0",
