@@ -44,7 +44,7 @@
     "@modelcontextprotocol/server": "2.6.0",
     "@openai/mcp-extensions": "^0.3.0",
     "@playwright/test": "^1.66.1",
-    "@sveltejs/vite-plugin-svelte": "7.3.3",
+    "@sveltejs/vite-plugin-svelte": "7.4.0",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
