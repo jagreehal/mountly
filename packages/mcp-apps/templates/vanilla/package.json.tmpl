@@ -6,6 +6,7 @@
   "scripts": {
     "build": "vite build",
     "dev": "mountly-mcp dev --server ./server.mjs",
+    "start": "node serve-http.mjs",
     "verify": "mountly-mcp verify",
     "verify:strict": "mountly-mcp verify --strict",
     "verify:render": "mountly-mcp verify --strict --render",
@@ -14,14 +15,17 @@
     "lint": "oxlint --type-aware"
   },
   "dependencies": {
+    "@modelcontextprotocol/node": "^2.1.3",
     "@modelcontextprotocol/server": "^2.6.0",
     "mountly-mcp": "^{{mcpVersion}}",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "^2.6.0",
+    "axe-core": "^4.14.1",
     "oxlint": "^1.86.0",
     "oxlint-tsgolint": "^7.0.2003",
+    "playwright": "^1.66.1",
     "typescript": "^7.0.2",
     "vite": "^8.2.1"
   }

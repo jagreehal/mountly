@@ -8,7 +8,7 @@ MCP App scaffolded with `mountly-mcp create` (vanilla: no framework).
 pnpm install
 pnpm dev
 pnpm verify
-pnpm verify:render
+pnpm verify:render       # needs Chromium: pnpm exec playwright install chromium
 pnpm typecheck           # TypeScript 7 (native tsc, a.k.a. tsgo)
 pnpm lint                # oxlint, type-aware via tsgolint
 ```
@@ -17,11 +17,25 @@ pnpm lint                # oxlint, type-aware via tsgolint
 | --- | --- |
 | `src/view.ts` | `publishMcpView`: `mount` / `update` / `unmount` |
 | `server.mjs` | `registerMcpApps` factory |
+| `serve-stdio.mjs` | Stdio entry for Claude Desktop / VS Code |
+| `serve-http.mjs` | HTTP entry for ChatGPT and hosted deployments (`pnpm start`) |
 | `mcp.fixtures.json` | Tool args for `dev --server` |
 
 ## Open in a real host
 
-`serve-stdio.mjs` is included. Register that command in Claude Desktop / VS Code / ChatGPT.
+`serve-stdio.mjs` is included. Register that command in Claude Desktop / VS Code.
+ChatGPT connects to `https://…/mcp`, served by `serve-http.mjs`.
+
+## Deploy
+
+```bash
+pnpm build
+HOST=0.0.0.0 ALLOWED_HOSTS=mcp.example.com pnpm start
+```
+
+`serve-http.mjs` serves Streamable HTTP at `/mcp` and a health check at `/healthz`.
+`ALLOWED_HOSTS` lists the hostnames people reach it by. Add your
+authentication before it serves private data.
 
 ## CI
 

@@ -138,6 +138,10 @@ await registerMcpApps(server, {
 ```
 
 Call `registerMcpApps` before `connect`. You keep auth, transport, and deploy.
+Pass `onToolError(error, tool)` to log a handler's error and choose the text the client sees.
+
+Scaffolds include `serve-http.mjs` for hosted servers:
+[Deploy over HTTP](https://mountly.dev/mcp-apps/production-integration/#deploy-over-http).
 
 ## ChatGPT / OpenAI extensions
 

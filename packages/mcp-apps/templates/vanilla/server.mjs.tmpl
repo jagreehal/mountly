@@ -29,6 +29,11 @@ export default async function createServer() {
 
   await registerMcpApps(server, {
     views: artifacts.map((artifact) => ({ artifact })),
+    // Keep the details in your logs. The model and the user see only this text.
+    onToolError(error, tool) {
+      console.error(`[${tool}]`, error);
+      return "Something went wrong. Please try again.";
+    },
     tools: [
       {
         name: "showDashboard",

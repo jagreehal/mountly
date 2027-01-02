@@ -65,6 +65,9 @@ await registerMcpApps(server, {
 });
 ```
 
+Add `onToolError(error, tool)` beside `tools` to log what a handler throws and
+return the text the client sees.
+
 6. Leave non-UI tools on `server.registerTool(...)`.
 7. Export a factory as default, then:
    `npx mountly-mcp dev --server ./path-to-factory.mjs --app <name>`

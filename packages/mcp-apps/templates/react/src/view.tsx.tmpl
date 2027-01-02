@@ -18,6 +18,7 @@ interface DashboardData {
 }
 
 interface DashboardResult {
+  isError?: boolean;
   structuredContent?: DashboardData;
 }
 
@@ -105,7 +106,8 @@ function Dashboard() {
         name: "refreshDashboard",
         arguments: { reason: "User clicked refresh" },
       });
-      const content = (next as DashboardResult).structuredContent;
+      const { isError, structuredContent: content } = next as DashboardResult;
+      if (isError) throw new Error("Refresh failed.");
       if (content) {
         setData((prev) => ({
           ...prev,
@@ -126,7 +128,7 @@ function Dashboard() {
   }
 
   return (
-    <div className="card">
+    <main className="card">
       <p className="eyebrow">MCP App · Mountly</p>
       <h1>{title}</h1>
       <p className="subtitle">
@@ -153,7 +155,7 @@ function Dashboard() {
         </button>
         <span className="status">{status}</span>
       </div>
-    </div>
+    </main>
   );
 }
 

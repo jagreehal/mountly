@@ -163,8 +163,8 @@ test("mountly-mcp create scaffolds a vanilla app that needs no framework at all"
     run("pnpm exec vite build", appDir);
     expect(existsSync(join(appDir, "dist/dashboard.html"))).toBe(true);
 
-    const verifyOut = run("pnpm exec mountly-mcp verify", appDir);
-    expect(verifyOut.toLowerCase()).not.toMatch(/\berror\b/);
+    run("pnpm exec playwright install chromium", appDir);
+    run("pnpm verify:render", appDir);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

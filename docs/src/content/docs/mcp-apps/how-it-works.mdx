@@ -31,9 +31,9 @@ Mountly advertises the official MCP Apps extension and MIME type. When the
 client supports it, the resources and UI metadata remain available. When the
 client does not:
 
-- model-visible tools remain, with UI metadata removed;
-- app-only tools are removed;
-- `ui://` resources are removed;
+- lists keep model-visible tools, without UI metadata;
+- lists leave out app-only tools and `ui://` resources;
+- an app-only call returns an error;
 - tool results retain their text fallback.
 
 This lets one server work with both interactive and text-only clients.

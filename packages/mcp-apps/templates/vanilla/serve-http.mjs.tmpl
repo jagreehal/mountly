@@ -1,0 +1,43 @@
+import { createServer as createHttpServer } from "node:http";
+import { hostHeaderValidation, toNodeHandler } from "@modelcontextprotocol/node";
+import { createMcpHandler } from "@modelcontextprotocol/server";
+import createServer from "./server.mjs";
+
+/**
+ * Streamable HTTP at /mcp, for ChatGPT, Claude connectors and any hosted deployment.
+ * Add your authentication before it serves private data.
+ */
+const PORT = Number(process.env.PORT ?? 3000);
+const HOST = process.env.HOST ?? "127.0.0.1";
+
+// The hostnames people reach this server by. Checking them protects against DNS rebinding.
+const ALLOWED_HOSTS = (process.env.ALLOWED_HOSTS ?? "localhost,127.0.0.1,[::1]")
+  .split(",")
+  .map((name) => name.trim());
+
+// Checks that the Views are built before it takes traffic.
+await (await createServer()).close();
+
+const onerror = (error) => console.error("[mcp]", error);
+const isAllowedHost = hostHeaderValidation(ALLOWED_HOSTS);
+// Each request gets its own server, so you can run as many instances as you like.
+const mcp = toNodeHandler(createMcpHandler(createServer, { onerror }), { onerror });
+
+const http = createHttpServer((req, res) => {
+  const path = req.url?.split("?")[0];
+  if (path === "/healthz") return res.writeHead(200).end("ok");
+  if (path !== "/mcp") return res.writeHead(404).end();
+  if (isAllowedHost(req, res)) void mcp(req, res);
+});
+
+http.listen(PORT, HOST, () => {
+  console.log(`MCP server on http://${HOST}:${http.address().port}/mcp`);
+});
+
+// Finish the calls in progress, then exit. Connections still open after 10 s are cut.
+for (const signal of ["SIGTERM", "SIGINT"]) {
+  process.once(signal, () => {
+    http.close();
+    setTimeout(() => http.closeAllConnections(), 10_000).unref();
+  });
+}

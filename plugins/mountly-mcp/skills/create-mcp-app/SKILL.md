@@ -35,6 +35,9 @@ That scaffold emits:
 - `server.mjs` using `registerMcpApps` + one model tool + one app-only tool
 - `mcp.fixtures.json` for `mountly-mcp dev --server`
 - `serve-stdio.mjs` for Claude Desktop / VS Code
+- `serve-http.mjs` (`pnpm start`) for ChatGPT and hosted deployments. Set `HOST=0.0.0.0`
+  and `ALLOWED_HOSTS` when you deploy, and add authentication for private data
+- `onToolError` in `server.mjs`, which logs a handler's error and sends the client safe text
 
 ## Forbidden
 

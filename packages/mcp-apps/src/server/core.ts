@@ -3,6 +3,12 @@ import {
   CLIENT_CAPABILITIES_META_KEY,
   InMemoryTransport,
   McpServer,
+  ProtocolError,
+  type ClientCapabilities,
+  type InitializeRequest,
+  type ListResourcesResult,
+  type ListToolsResult,
+  type ServerContext,
   type Transport,
 } from "@modelcontextprotocol/server";
 import {
@@ -61,6 +67,12 @@ export interface McpAppToolRegistration<Args = unknown> {
 export interface RegisterMcpAppsOptions {
   views: ReadonlyArray<McpAppViewRegistration>;
   tools?: ReadonlyArray<McpAppToolRegistration>;
+  /**
+   * Called when a handler throws. Log the error here, and return a string to send
+   * the client that text in place of the error's own message. Protocol errors,
+   * which the client acts on, are passed through without this call.
+   */
+  onToolError?: (error: unknown, toolName: string) => string | undefined;
 }
 
 /**
@@ -78,10 +90,10 @@ interface LoadedView {
 }
 
 interface InstalledTool {
-  registration: McpAppToolRegistration;
-  registered: { remove(): void; update(u: { _meta?: object }): void };
+  name: string;
+  registered: { remove(): void };
   metadataWithoutUi: Record<string, unknown>;
-  visibility: ReadonlyArray<McpUiToolVisibility>;
+  modelVisible: boolean;
 }
 
 export interface RegisteredMcpApps {
@@ -130,16 +142,18 @@ function normalizeToolSchema(schema: object | undefined): object | undefined {
 }
 
 /**
- * Whether this call's client declared the UI extension, or `undefined` when the
- * request carries no envelope (a 2025-era call, which the initialize hook below covers).
- * The SDK passes the envelope as `ctx.mcpReq.envelope`.
+ * The capabilities a 2026-07-28 client sends with each request, which the SDK passes as
+ * `ctx.mcpReq.envelope`. A 2025-era client sends them once, in `initialize`.
  */
-function callerSupportsUi(extra: unknown): boolean | undefined {
-  const envelope = (extra as { mcpReq?: { envelope?: Record<string, unknown> } } | undefined)
-    ?.mcpReq?.envelope;
-  if (!envelope) return undefined;
-  const ui = getUiCapability(envelope[CLIENT_CAPABILITIES_META_KEY] as never);
-  return ui?.mimeTypes?.includes(RESOURCE_MIME_TYPE) ?? false;
+function requestCapabilities(ctx: ServerContext): ClientCapabilities | undefined {
+  const envelope = ctx.mcpReq.envelope as
+    | { [CLIENT_CAPABILITIES_META_KEY]?: ClientCapabilities }
+    | undefined;
+  return envelope?.[CLIENT_CAPABILITIES_META_KEY];
+}
+
+function rendersViews(capabilities: ClientCapabilities): boolean {
+  return getUiCapability(capabilities)?.mimeTypes?.includes(RESOURCE_MIME_TYPE) ?? false;
 }
 
 function withTextFallback(result: McpAppToolResult): McpAppToolResult {
@@ -279,8 +293,15 @@ export async function registerMcpApps(
     );
   });
 
+  let sessionCapabilities: ClientCapabilities | undefined;
+  const isTextOnly = (ctx: ServerContext): boolean => {
+    const capabilities = requestCapabilities(ctx) ?? sessionCapabilities;
+    return capabilities !== undefined && !rendersViews(capabilities);
+  };
+
   const tools: InstalledTool[] = (options.tools ?? []).map((registration) => {
     const { meta, withoutUi, visibility } = mergedToolMetadata(registration);
+    const modelVisible = visibility.includes("model");
     const config = registration.config ?? {};
     const inputSchema = normalizeToolSchema(config.inputSchema);
     const registered = registerAppTool(
@@ -295,8 +316,7 @@ export async function registerMcpApps(
       (async (...callbackArgs: unknown[]) => {
         // The SDK calls a tool without an inputSchema as (ctx), and one with a schema as (args, ctx).
         const [args, context] = inputSchema === undefined ? [{}, callbackArgs[0]] : callbackArgs;
-        // A stateless 2026-07-28 server sees no initialize, so it checks each call's envelope.
-        if (!visibility.includes("model") && callerSupportsUi(context) === false) {
+        if (!modelVisible && isTextOnly(context as ServerContext)) {
           return {
             isError: true,
             content: [
@@ -307,43 +327,54 @@ export async function registerMcpApps(
             ],
           };
         }
-        return withTextFallback(await registration.handler(args, context));
+        try {
+          return withTextFallback(await registration.handler(args, context));
+        } catch (error) {
+          if (error instanceof ProtocolError) throw error;
+          const message = options.onToolError?.(error, registration.name);
+          if (message === undefined) throw error;
+          return { isError: true, content: [{ type: "text", text: message }] };
+        }
       }) as never,
     );
-    return { registration, registered, metadataWithoutUi: withoutUi, visibility };
+    return { name: registration.name, registered, metadataWithoutUi: withoutUi, modelVisible };
   });
 
-  // A 2025-era client declares its capabilities once, in `initialize`.
-  let clientCapabilities: unknown;
-  const removeInitializeHook = server.server.use("initialize", (request, ctx, next) => {
-    clientCapabilities = (request.params as { capabilities?: unknown } | undefined)?.capabilities;
-    return next(request, ctx);
-  });
-  const previousInitialized = server.server.oninitialized;
-  const handleInitialized = () => {
-    previousInitialized?.();
-    const ui = getUiCapability(clientCapabilities as never);
-    if (ui?.mimeTypes?.includes(RESOURCE_MIME_TYPE)) return;
-    for (const resource of resources) resource.remove();
-    for (const tool of tools) {
-      if (tool.visibility.includes("model")) {
-        tool.registered.update({ _meta: tool.metadataWithoutUi });
-      } else {
-        tool.registered.remove();
-      }
-    }
-  };
-  server.server.oninitialized = handleInitialized;
+  // Lists depend on the client, so a shared cache must not hold them. Entries that
+  // another registration added to this server are left to it.
+  const ownTools = new Map(tools.map((tool) => [tool.name, tool]));
+  const removeHooks = [
+    server.server.use("initialize", (request, ctx, next) => {
+      sessionCapabilities = (request.params as InitializeRequest["params"]).capabilities;
+      return next(request, ctx);
+    }),
+    server.server.use("tools/list", async (request, ctx, next) => {
+      const result = (await next(request, ctx)) as ListToolsResult;
+      const listed = { ...result, cacheScope: "private" as const };
+      if (!isTextOnly(ctx)) return listed;
+      return {
+        ...listed,
+        tools: result.tools.flatMap((tool) => {
+          const own = ownTools.get(tool.name);
+          if (!own) return [tool];
+          return own.modelVisible ? [{ ...tool, _meta: own.metadataWithoutUi }] : [];
+        }),
+      };
+    }),
+    server.server.use("resources/list", async (request, ctx, next) => {
+      const result = (await next(request, ctx)) as ListResourcesResult;
+      const listed = { ...result, cacheScope: "private" as const };
+      if (!isTextOnly(ctx)) return listed;
+      return { ...listed, resources: result.resources.filter(({ uri }) => !byUri.has(uri)) };
+    }),
+  ];
 
   return {
     artifacts: views.map((view) => view.artifact),
     remove() {
-      removeInitializeHook();
+      for (const removeHook of removeHooks) removeHook();
       for (const resource of resources) resource.remove();
       for (const tool of tools) tool.registered.remove();
-      if (server.server.oninitialized === handleInitialized) {
-        server.server.oninitialized = previousInitialized;
-      }
     },
   };
 }
@@ -366,7 +397,7 @@ export function createMcpAppServer(options: CreateMcpAppServerOptions): RunningM
   let server: McpServer | undefined;
   async function build(): Promise<McpServer> {
     const next = createConfiguredServer(options);
-    await registerMcpApps(next, { views: options.views, tools: options.tools });
+    await registerMcpApps(next, options);
     server = next;
     return next;
   }

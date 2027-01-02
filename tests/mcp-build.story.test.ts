@@ -67,9 +67,15 @@ describe("emitHtml — self-contained", () => {
       js: 'console.log("hi");',
       css: "h1 { color: red; }",
       bridgeRuntimeJs: "self.__mountlyMcpBoot = () => {};",
+      title: "Weather <today>",
+      lang: "fr",
     });
 
-    story.then("the HTML carries protocol + uri meta tags and inlined assets");
+    story.then("the HTML carries its title and language for assistive technology");
+    expect(html).toContain("<title>Weather &lt;today&gt;</title>");
+    expect(html).toContain('<html lang="fr" data-mountly-mcp>');
+
+    story.and("the protocol + uri meta tags and inlined assets");
     expect(html).toContain('<meta name="mountly-mcp-protocol" content="2026-01-26">');
     expect(html).toContain('<meta name="mountly-mcp-uri" content="ui://weather-server/dashboard">');
     expect(html).toContain("<style>h1 { color: red; }</style>");
