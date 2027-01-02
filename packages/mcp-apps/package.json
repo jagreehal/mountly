@@ -133,7 +133,7 @@
     "@testing-library/react": "^16.3.3",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "ai": "7.1.16",
+    "ai": "7.1.23",
     "axe-core": "4.14.1",
     "jsdom": "^31.3.0",
     "mountly-compose": "workspace:*",
