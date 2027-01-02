@@ -23,7 +23,7 @@
     "@modelcontextprotocol/client": "^2.6.0",
     "@modelcontextprotocol/ext-apps": "^2.2.0",
     "@modelcontextprotocol/server": "^2.6.0",
-    "ai": "7.1.16",
+    "ai": "7.1.23",
     "ai-sdk-ollama": "4.7.1",
     "mountly-mcp": "workspace:*",
     "mountly-react": "workspace:*",

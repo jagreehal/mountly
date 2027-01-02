@@ -30,7 +30,7 @@
     "@ai-sdk/typesafe-ai": "3.0.57",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
-    "ai": "7.1.16",
+    "ai": "7.1.23",
     "esbuild": "^0.28.2",
     "mountly-vite-plugin": "workspace:*",
     "typescript": "^7.1.2"
